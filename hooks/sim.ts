@@ -1,13 +1,13 @@
 import type { SnowSettings } from '../types'
 
 export type Weather = Pick<SnowSettings, 'amount' | 'speed' | 'wind' | 'size' | 'settle' | 'height'>
-export type Flake = { x: number; y: number; depth: number; phase: number; pace: number }
+type Flake = { x: number; y: number; depth: number; phase: number; pace: number }
 export type Snow = { width: number; height: number; limit: number; pile: number[]; flakes: Flake[] }
 
 // Flakes a cell at full amount.
 const DENSITY = 0.05
 
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
+export const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 
 /** `limit` is how high the settled snow can get. y runs down, from 0 at the top. */
 export const createSnow = (width: number, height: number, limit: number, depth = 0): Snow => ({

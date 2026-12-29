@@ -15,7 +15,11 @@ const nudge = atom({ plugin: 'snowdrift', key: 'nudge' } as const, false)
 const PAGE =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="xMidYMid slice"><style>rect{fill:#f9f9f7}@media (prefers-color-scheme:dark){rect{fill:#181817}}</style><rect width="16" height="10"/></svg>'
 
-const weatherOf = ({ amount, speed, wind, size, settle, height }: SnowSettings) => ({ amount, speed, wind, size, settle, height })
+/** What every drawing of the snow is told. */
+async function sharedProps($: EngineInterface, now: SnowSettings) {
+  const { amount, speed, wind, size, settle, height, pause } = now
+  return { weather: { amount, speed, wind, size, settle, height }, pause, clears: await read($, clears) }
+}
 
 async function applyLook($: EngineInterface, next: SnowSettings) {
   try {
@@ -131,7 +135,7 @@ export const register: Register = on => {
             module="./drift-view.tsx"
             width={columns}
             height={DRIFT_ROWS}
-            props={{ weather: weatherOf(now), interaction: now.interaction, pause: now.pause, clears: await read($, clears) }}
+            props={{ ...(await sharedProps($, now)), interaction: now.interaction }}
           />
         </Box>
       </Box>
@@ -150,7 +154,7 @@ export const register: Register = on => {
           module="./snow.tsx"
           width={columns}
           height={rows}
-          props={{ weather: weatherOf(now), columns, rows, limit: 1 + now.height * 0.06, pause: now.pause, clears: await read($, clears) }}
+          props={{ ...(await sharedProps($, now)), columns, rows, limit: 1 + now.height * 0.06 }}
         />
       </Box>
     )
@@ -169,7 +173,7 @@ export const register: Register = on => {
           module="./snow.tsx"
           width={columns}
           height={STRIP_ROWS}
-          props={{ weather: weatherOf(now), columns, rows: STRIP_ROWS, limit: 0.5 + now.height * 0.02, pause: now.pause, clears: await read($, clears) }}
+          props={{ ...(await sharedProps($, now)), columns, rows: STRIP_ROWS, limit: 0.5 + now.height * 0.02 }}
         />
       </Box>
     )

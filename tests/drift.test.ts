@@ -9,17 +9,25 @@ const STEP = 0.016
 const run = (drift: Drift, seconds: number, weather = DEFAULTS) => {
   for (let i = 0; i < seconds / STEP; i++) stepDrift(drift, weather, WIDE, STEP)
 }
-const roll = (drift: Drift, from: number, to: number, seconds: number) => {
-  grab(drift, from, 3, WIDE)
+/** Moves the hand there in a straight line. */
+const drag = (drift: Drift, x: number, y: number, seconds: number, check?: () => void) => {
+  const from = drift.hand
   const steps = Math.round(seconds / STEP)
   for (let i = 1; i <= steps; i++) {
-    drift.hand = { x: from + ((to - from) * i) / steps, y: 3 }
+    drift.hand = { x: from.x + ((x - from.x) * i) / steps, y: from.y + ((y - from.y) * i) / steps }
     stepDrift(drift, DEFAULTS, WIDE, STEP)
+    check?.()
   }
+}
+const roll = (drift: Drift, from: number, to: number, seconds: number) => {
+  grab(drift, from, 3, WIDE)
+  drag(drift, to, 3, seconds)
   const ball = drift.held
   run(drift, 0.5)
   return ball
 }
+const ballAt = (x: number, r: number, under?: Ball): Ball =>
+  ({ x, y: under ? under.y + under.r * 0.72 + r : r + 1.2, vx: 0, vy: 0, r, spin: 0, on: under ?? 'box', loose: 0 })
 
 test('a ball grows alike at every speed and clears the snow behind it', () => {
   const sizes = [0.3, 1, 4].map(seconds => {
@@ -67,34 +75,24 @@ test('the smallest loose ball makes room when all are taken, and snow melts when
 
 const snowman = (r = 16) => {
   const drift = createDrift(WIDE, 0, 50)
-  const ball = (r: number, y: number, on: Ball['on']): Ball => ({ x: 400, y, vx: 0, vy: 0, r, spin: 0, on, loose: 0 })
-  const low = ball(18, 19.2, 'box')
-  const high = ball(14, 19.2 + 18 * 0.72 + 14, low)
-  const hand = { ...ball(r, r + 1.2, 'box'), x: 250 }
-  drift.balls.push(low, high, hand)
+  const low = ballAt(400, 18)
+  const high = ballAt(400, 14, low)
+  drift.balls.push(low, high, ballAt(250, r))
   run(drift, 0.5)
   grab(drift, 250, r, WIDE)
-  return { drift, low, high, hand }
-}
-const push = (drift: Drift, to: number, seconds: number) => {
-  const from = drift.hand.x
-  const steps = Math.round(seconds / STEP)
-  for (let i = 1; i <= steps; i++) {
-    drift.hand = { x: from + ((to - from) * i) / steps, y: 3 }
-    stepDrift(drift, DEFAULTS, WIDE, STEP)
-  }
+  return { drift, low, high }
 }
 
 test('a slow push moves a snowman along, a fast one knocks it over', () => {
   for (const r of [8, 16]) {
     const slow = snowman(r)
-    push(slow.drift, 450, 4)
+    drag(slow.drift, 450, 3, 4)
     expect(slow.high.on).toBe(slow.low)
     expect(slow.low.x).toBeGreaterThan(470)
   }
 
   const fast = snowman()
-  push(fast.drift, 420, 0.3)
+  drag(fast.drift, 420, 3, 0.3)
   release(fast.drift)
   run(fast.drift, 4)
   expect(fast.high.on).toBe('box')
@@ -103,11 +101,9 @@ test('a slow push moves a snowman along, a fast one knocks it over', () => {
 
 test('pushed balls never lie in each other, a whole row of them included', () => {
   const drift = createDrift(WIDE, 0, 50)
-  for (const x of [200, 300, 340, 380]) {
-    drift.balls.push({ x, y: 17, vx: 0, vy: 0, r: x === 340 ? 10 : 16, spin: 0, on: 'box', loose: 0 })
-  }
+  drift.balls.push(ballAt(200, 16), ballAt(300, 16), ballAt(340, 10), ballAt(380, 16))
   grab(drift, 200, 17, WIDE)
-  push(drift, 420, 1)
+  drag(drift, 420, 3, 1)
   release(drift)
   run(drift, 3)
   expect(drift.balls).toHaveLength(4)
@@ -137,49 +133,41 @@ test('a ball dragged slowly along the top of a high hill keeps rolling', () => {
   const top = drift.deep.indexOf(Math.max(...drift.deep.slice(40, 200)))
   const [x, y] = [(top + 0.5) * (WIDE / drift.deep.length), 45]
   grab(drift, x, y, WIDE)
-  for (let i = 1; i <= 60; i++) {
-    drift.hand = { x: x + i, y }
-    stepDrift(drift, DEFAULTS, WIDE, STEP)
-    expect(drift.held?.y).toBeLessThan((drift.held?.r ?? 0) + 2)
-  }
+  drag(drift, x + 60, y, 1, () => expect(drift.held?.y).toBeLessThan((drift.held?.r ?? 0) + 2))
 })
 
-test('a ball started high in the snow can be set on another one in the same drag', () => {
-  const drift = createDrift(WIDE, 1, 100, 5)
-  const low: Ball = { x: 300, y: 21, vx: 0, vy: 0, r: 20, spin: 0, on: 'box', loose: 0 }
-  drift.balls.push(low)
-  run(drift, 1)
-  const start = drift.deep.findIndex((depth, i) => i > 130 && depth > 50) * (WIDE / drift.deep.length)
-  expect(start).toBeGreaterThan(390)
-  grab(drift, start, 50, WIDE)
-  for (const [x, y] of [[start - 60, 50], [360, 65], [300, 65]] as const) {
-    const from = drift.hand
-    for (let i = 1; i <= 40; i++) {
-      drift.hand = { x: from.x + ((x - from.x) * i) / 40, y: from.y + ((y - from.y) * i) / 40 }
-      stepDrift(drift, DEFAULTS, WIDE, STEP)
-    }
+test('a ball started high in the snow goes onto a ball or a snowman in the same drag', () => {
+  for (const isSnowman of [false, true]) {
+    const drift = createDrift(WIDE, 1, 60, 7)
+    const low = ballAt(330, 22)
+    const under = isSnowman ? ballAt(330, 18, low) : low
+    drift.balls.push(...new Set([low, under]))
+    run(drift, 1)
+    const over = under.y + under.r + 10
+    grab(drift, 520, 50, WIDE)
+    const ball = drift.held
+    drag(drift, 420, 50, 1)
+    drag(drift, 420, over, 0.3)
+    drag(drift, 330, over, 0.7)
+    run(drift, 0.3)
+    release(drift)
+    run(drift, 2)
+    expect(ball?.on).toBe(under)
+    expect(under.on).toBe(isSnowman ? low : 'box')
+    expect(Math.abs(low.x - 330)).toBeLessThan(1)
   }
-  run(drift, 0.3)
-  release(drift)
-  run(drift, 2)
-  expect(Math.abs(low.x - 300)).toBeLessThan(1)
-  expect(drift.balls.some(ball => ball.on === low)).toBe(true)
 })
 
 test('a ball pushes small balls and snowmen away with the hand held higher too', () => {
   for (const isSmall of [true, false]) {
     const drift = createDrift(WIDE, 0, 50)
-    const r = isSmall ? 8 : 16
-    const low: Ball = { x: 400, y: r + 1.2, vx: 0, vy: 0, r, spin: 0, on: 'box', loose: 0 }
-    const high: Ball = { ...low, y: 40.7, r: 12, on: low }
-    const ball: Ball = { ...low, x: 300, y: 15.2, r: 14 }
+    const low = ballAt(400, isSmall ? 8 : 16)
+    const high = ballAt(400, 12, low)
+    const ball = ballAt(300, 14)
     drift.balls.push(low, ball, ...(isSmall ? [] : [high]))
-    grab(drift, 300, 15.2, WIDE)
-    for (let i = 1; i <= 250; i++) {
-      drift.hand = { x: 300 + (160 * i) / 250, y: 35 }
-      stepDrift(drift, DEFAULTS, WIDE, STEP)
-      expect(ball.y).toBeLessThan(ball.r + 3)
-    }
+    grab(drift, 300, 15, WIDE)
+    drag(drift, 300, 35, 0.1)
+    drag(drift, 460, 35, 4, () => expect(ball.y).toBeLessThan(ball.r + 3))
     expect(low.x).toBeGreaterThan(425)
     expect(isSmall || high.on === low).toBe(true)
   }

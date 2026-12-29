@@ -1,3 +1,4 @@
+import { clamp } from './sim'
 import type { Weather } from './sim'
 
 export type Ball = {
@@ -42,9 +43,10 @@ const CRUMB = 6
 const KNOCK = 120
 const BOUNCE = 1.3
 
-const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high)
-
-/** How deep the snow gets at a place, for a `height` from 0 to 100. At 50 the highest hills grow to some 65 points. The hills wander with time, so it never ends up level. */
+/**
+ * How deep the snow gets at a place, for a `height` from 0 to 100. At 50 the highest hills grow to some 65 points.
+ * The hills wander with time, so it never ends up level.
+ */
 const limitAt = (x: number, hills: number, height: number) => {
   const wave = Math.sin(x / 83 + hills) + 0.7 * Math.sin(x / 37 - hills * 1.7) + 0.8 * Math.sin(x / 190 + hills * 0.6)
   return LOWEST + (6 + height) * 1.8 * (0.5 + wave / 5) ** 1.6
@@ -61,6 +63,8 @@ export const createDrift = (wide: number, share: number, height: number, hills =
   vy: 0,
 })
 
+/** Whether the lower ball is large enough for the upper one to stand on. */
+const canHold = (lower: Ball, upper: Ball) => lower.r > upper.r * 0.75
 const isCarrying = ({ balls }: Drift, ball: Ball) => balls.some(other => other.on === ball)
 export const isResting = ({ balls, held }: Drift) => !held && balls.every(ball => ball.on !== null && ball.vx === 0 && ball.r >= CRUMB)
 
@@ -108,10 +112,11 @@ function carry(drift: Drift, ball: Ball, wide: number, dt: number) {
   ball.y = hand.y
   // The ball clears the snow under itself, so what lies around it tells how high the snow is here.
   const lying = Math.max(...deep.filter((_, i) => Math.abs(((i + 0.5) / COLUMNS) * wide - ball.x) < ball.r + 12))
-  // Well over a ball that can carry it, it is about to be set down there, however high the snow is.
+  // Over a ball that can carry it, it is about to be set down there, however high the snow is.
+  // It leaves the ground before it could touch even the largest ball at the foot of a snowman.
   const isOver = drift.balls.some(one => {
-    const canCarry = one !== ball && one.r > ball.r * 0.75 && !isCarrying(drift, one)
-    return canCarry && Math.abs(one.x - ball.x) < one.r + ball.r && ball.y > one.y + one.r + ball.r * 0.5
+    const isFree = one !== ball && canHold(one, ball) && !isCarrying(drift, one)
+    return isFree && Math.abs(one.x - ball.x) < ball.r + LARGEST && ball.y > one.y + one.r + 5
   })
   if (!isOver && ball.x > 0 && ball.x < wide && ball.y < Math.max(lying, drift.from, 15) + ball.r * 2) {
     // Rolling: the ball grows by exactly the snow it clears, and sits on the cleared box.
@@ -150,7 +155,7 @@ function fall(drift: Drift, ball: Ball, wide: number, dt: number) {
     }
   }
   for (const under of ball.loose > 0 ? [] : drift.balls) {
-    if (under === ball || under === drift.held || under.on === ball || under.r <= ball.r * 0.75) continue
+    if (under === ball || under === drift.held || under.on === ball || !canHold(under, ball)) continue
     const seat = under.y + under.r * 0.72 + ball.r
     const isAbove = ball.y > under.y + under.r * 0.5 && ball.y <= seat + 1 && ball.vy <= 0
     if (!isAbove || Math.abs(ball.x - under.x) >= under.r * 0.8 || Math.abs(ball.vx) >= 260) continue
@@ -205,7 +210,7 @@ function collide(drift: Drift, a: Ball, b: Ball) {
   const ny = (b.y - a.y) / away
   const [high, low] = ny > 0 ? [b, a] : [a, b]
   // Coming down on a ball that can carry it, it is about to stand there.
-  const canStand = low !== held && high.loose === 0 && low.r > high.r * 0.75 && Math.abs(high.vx) < 260
+  const canStand = low !== held && high.loose === 0 && canHold(low, high) && Math.abs(high.vx) < 260
   if (Math.abs(ny) > 0.6 && (high === held || canStand)) return
 
   const giveA = a === held ? 0 : 1 / a.r ** 2
