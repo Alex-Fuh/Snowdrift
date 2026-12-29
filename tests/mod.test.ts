@@ -87,7 +87,8 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   const bottoms = async () => Math.max(...(await fills()).map(one => one.top + one.height))
   for (const [band, top] of [[[], 36], [[ONE_ROW], 33.2], [[DETAILS], 29]] as const) {
     await ui.setBeneath([BOX, ...band, ...OTHERS], { in: 'drift' })
-    expect(Math.abs((await bottoms()) - top)).toBeLessThan(0.05)
+    // The feet of the snow reach half a row further, where the app cuts them off.
+    expect(Math.abs((await bottoms()) - top - 0.5)).toBeLessThan(0.05)
   }
 
   const roll = async (from: number, to: number, end = 28.8) => {

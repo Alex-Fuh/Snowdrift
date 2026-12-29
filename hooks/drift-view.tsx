@@ -16,6 +16,9 @@ const REST = 30
 const CELL = { wide: 7.8, high: 20 }
 const SNOW = '#e1eaf3'
 const SHADE = '#b9c8d8'
+const DEEP = '#d2deea'
+// A drawing past 100000 characters is refused, so the shade inside the snow gives way to many large balls.
+const MOST_FILLS = 480
 const DARK = '#23262b'
 const SCARF = '#c7403a'
 const NOSE = '#e08033'
@@ -78,18 +81,14 @@ function ballFills(ball: Ball, balls: readonly Ball[]): Fill[] {
   return fills
 }
 
-function snowFills(deep: readonly number[], wide: number): Fill[] {
-  const step = wide / deep.length
-  const fills: Fill[] = []
-  deep.forEach((depth, i) => {
-    const edge = Math.min(i + 0.5, deep.length - i - 0.5) * step
-    const high = Math.round(depth * Math.sqrt(Math.min(edge / 9, 1)) * 2) / 2
-    const last = fills.at(-1)
-    if (last?.y === high) last.wide += step
-    // A little wider than its step, so that no seam shows between two.
-    else fills.push({ x: i * step, y: high, wide: step + 0.6, high, color: SNOW })
-  })
-  return fills.filter(fill => fill.high > 0)
+/** The snow as a row of round columns, whose tops blend into a smooth line. The app cuts their feet off at the box. */
+function snowFills(deep: readonly number[], wide: number, topOf: (depth: number) => number, color: string): Fill[] {
+  const count = Math.max(Math.round((wide - CORNER * 2) / 6), 1)
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const x = CORNER + (i / count) * (wide - CORNER * 2)
+    const high = topOf(deep[Math.floor((x / wide) * deep.length)] ?? 0)
+    return { x: x - CORNER, y: high, wide: CORNER * 2, high: high + CORNER, color, isRound: true }
+  }).filter(fill => fill.y > 0.3)
 }
 
 /** The snow on the prompt box, or on the band above it, and the balls rolled from it. */
@@ -128,10 +127,12 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
   const { drift } = live
   if (!drift || !ground) return <Box />
   const round = (value: number) => Math.round(value * 100) / 100
-  const fills = [
-    ...snowFills(drift.deep, ground.columns * CELL.wide),
-    ...drift.balls.flatMap(ball => ballFills(ball, drift.balls)),
-  ]
+  const wide = ground.columns * CELL.wide
+  const snow = snowFills(drift.deep, wide, depth => depth, SNOW)
+  const inside = snowFills(drift.deep, wide, depth => depth * 0.75 - 4, DEEP)
+  const balls = drift.balls.flatMap(ball => ballFills(ball, drift.balls))
+  const isRoomy = snow.length + inside.length + balls.length <= MOST_FILLS
+  const fills = [...snow, ...(isRoomy ? inside : []), ...balls]
   return (
     <Box width={surface.columns} height={surface.rows}>
       {fills.map(fill => (

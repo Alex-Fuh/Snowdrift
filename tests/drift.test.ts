@@ -23,9 +23,9 @@ const roll = (drift: Drift, from: number, to: number, seconds: number) => {
 
 test('a ball grows alike at every speed and clears the snow behind it', () => {
   const sizes = [0.3, 1, 4].map(seconds => {
-    const drift = createDrift(WIDE, 0.8)
+    const drift = createDrift(WIDE, 0.8, 5)
     const ball = roll(drift, 100, 400, seconds)
-    expect(drift.deep[80] ?? 9).toBeLessThan(2)
+    expect(drift.deep[80] ?? 9).toBeLessThan(4)
     return ball?.r ?? 0
   })
   expect(Math.min(...sizes)).toBeGreaterThan(12)
@@ -114,4 +114,17 @@ test('pushed balls never lie in each other, a whole row of them included', () =>
   drift.balls.forEach((a, i) => drift.balls.slice(i + 1).forEach(b => {
     expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r - 1)
   }))
+})
+
+test('the snow grows into high, uneven hills with no steep walls, and never ends up level', () => {
+  const drift = createDrift(WIDE, 0, 5)
+  for (const minutes of [5, 5]) {
+    for (let i = 0; i < minutes * 125; i++) stepDrift(drift, DEFAULTS, WIDE, 0.48)
+    expect(Math.max(...drift.deep)).toBeGreaterThan(25)
+    expect(Math.max(...drift.deep)).toBeLessThan(50)
+    expect(Math.max(...drift.deep) - Math.min(...drift.deep.slice(40, -40))).toBeGreaterThan(8)
+    drift.deep.slice(1).forEach((depth, i) => {
+      expect(Math.abs(depth - (drift.deep[i] ?? 0))).toBeLessThan(4)
+    })
+  }
 })

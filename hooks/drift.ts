@@ -14,10 +14,13 @@ export type Ball = {
 }
 
 /** The snow on the prompt box, in points: x from the box's left edge, y up from its top. */
-export type Drift = { deep: number[]; balls: Ball[]; held: Ball | null; hand: { x: number; y: number }; vx: number; vy: number }
+export type Drift = { deep: number[]; hills: number; balls: Ball[]; held: Ball | null; hand: { x: number; y: number }; vx: number; vy: number }
 
 const COLUMNS = 256
-const DEPTH = 15
+const LOWEST = 9
+const HIGHEST = 48
+// Steeper than this, in points up for each point across, the snow slides.
+const STEEPEST = 0.8
 const SCRAPED = 1.2
 const NEW_BALL = 4
 const LARGEST = 34
@@ -31,10 +34,16 @@ const KNOCK = 120
 const BOUNCE = 1.3
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high)
-const limitAt = (x: number) => DEPTH * (1 + 0.13 * Math.sin(x / 47) + 0.09 * Math.sin(x / 19 + 2))
 
-export const createDrift = (wide: number, share: number): Drift => ({
-  deep: Array.from({ length: COLUMNS }, (_, i) => limitAt(((i + 0.5) / COLUMNS) * wide) * share),
+/** How deep the snow gets at a place. The hills wander with time, so it never ends up level. */
+const limitAt = (x: number, hills: number) => {
+  const wave = Math.sin(x / 83 + hills) + 0.7 * Math.sin(x / 37 - hills * 1.7) + 0.8 * Math.sin(x / 190 + hills * 0.6)
+  return LOWEST + (HIGHEST - LOWEST) * (0.5 + wave / 5) ** 1.6
+}
+
+export const createDrift = (wide: number, share: number, hills = Math.random() * 1000): Drift => ({
+  deep: Array.from({ length: COLUMNS }, (_, i) => limitAt(((i + 0.5) / COLUMNS) * wide, hills) * share),
+  hills,
   balls: [],
   held: null,
   hand: { x: 0, y: 0 },
@@ -85,7 +94,8 @@ function carry(drift: Drift, ball: Ball, wide: number, dt: number) {
   drift.vy += ((hand.y - ball.y) / dt - drift.vy) * 0.4
   ball.x = hand.x
   ball.y = hand.y
-  if (ball.x > 0 && ball.x < wide && ball.y < DEPTH + ball.r * 2) {
+  const lying = deep[Math.floor((ball.x / wide) * COLUMNS)] ?? 0
+  if (ball.x > 0 && ball.x < wide && ball.y < Math.max(lying, 15) + ball.r * 2) {
     // Rolling: the ball grows by exactly the snow it clears, and sits on the cleared box.
     const low = Math.min(from, ball.x) - REACH * ball.r
     const high = Math.max(from, ball.x) + REACH * ball.r
@@ -96,7 +106,7 @@ function carry(drift: Drift, ball: Ball, wide: number, dt: number) {
       taken += (depth - SCRAPED) * (wide / COLUMNS)
       deep[i] = SCRAPED
     })
-    ball.r = Math.min(Math.sqrt(ball.r ** 2 + taken / 10), LARGEST)
+    ball.r = Math.min(Math.sqrt(ball.r ** 2 + taken / 14), LARGEST)
     ball.y = SCRAPED + ball.r
     // The hand may be lower than the middle of the ball, which is no speed.
     drift.vy = 0
@@ -133,6 +143,26 @@ function fall(drift: Drift, ball: Ball, wide: number, dt: number) {
   }
   // Crumbs melt.
   if (ball.on && ball.r < CRUMB) ball.r -= dt * 1.5
+}
+
+/** Snow slides down where it is too steep, over both ends too, and a ball presses it flat where it lies. */
+function slide({ deep, balls }: Drift, wide: number, dt: number) {
+  const step = wide / COLUMNS
+  const most = STEEPEST * step
+  for (let round = Math.ceil(dt / 0.016); round > 0; round--) {
+    for (let i = 0; i <= COLUMNS; i++) {
+      const drop = (deep[i - 1] ?? 0) - (deep[i] ?? 0)
+      const moved = Math.sign(drop) * Math.max(Math.abs(drop) - most, 0) * 0.35
+      if (i > 0) deep[i - 1] = (deep[i - 1] ?? 0) - moved
+      if (i < COLUMNS) deep[i] = (deep[i] ?? 0) + moved
+    }
+  }
+  for (const ball of balls) {
+    if (ball.on !== 'box') continue
+    const from = Math.max(Math.floor((ball.x - ball.r * 0.8) / step), 0)
+    const to = Math.min(Math.ceil((ball.x + ball.r * 0.8) / step), COLUMNS)
+    for (let i = from; i < to; i++) deep[i] = Math.min(deep[i] ?? 0, SCRAPED + ball.r * 0.35)
+  }
 }
 
 /** Whatever stands on a ball that was knocked away loses its hold. */
@@ -189,14 +219,16 @@ export function stepDrift(drift: Drift, weather: Weather, wide: number, dt: numb
   const { deep, balls } = drift
   const old = [...deep]
   const even = 1 - Math.exp(-2 * dt)
-  const gain = 0.55 * (weather.amount / 100) * (0.4 + weather.speed / 100) * dt
+  drift.hills += dt / 150
+  const gain = 1.1 * (weather.amount / 100) * (0.4 + weather.speed / 100) * dt
   old.forEach((depth, i) => {
     const beside = ((old[i - 1] ?? depth) + (old[i + 1] ?? depth)) / 2
     const next = weather.settle
-      ? depth + gain * (0.4 + 1.2 * Math.random()) * (1 - depth / limitAt(((i + 0.5) / COLUMNS) * wide))
+      ? depth + gain * (0.4 + 1.2 * Math.random()) * (1 - depth / limitAt(((i + 0.5) / COLUMNS) * wide, drift.hills))
       : depth * Math.exp(-dt)
     deep[i] = Math.max(next + (beside - depth) * even, 0)
   })
+  slide(drift, wide, dt)
   if (isResting(drift)) return
   for (const ball of balls) {
     if (ball === drift.held) carry(drift, ball, wide, dt)
