@@ -46,11 +46,6 @@ test('/snow drives the backdrop, and its settings are stored', async ($, on) => 
   expect((await ui.find({ type: 'Shader' }))?.props).toMatchObject({ values: { amount: 1, speed: 0.9, wind: 0.85 } })
   expect(kept.settings).toMatchObject({ amount: 100 })
 
-  const clears = async () => ((await ui.find({ type: 'Shader' }))?.props as { values: { clears: number } }).values.clears
-  const before = await clears()
-  await $.command.run(snow('clear'))
-  expect(await clears()).not.toBe(before)
-
   // Presets draw again even while the snow is on; other settings do not.
   expect(themes).toHaveLength(2)
   await $.command.run(snow('wind 20'))
@@ -65,21 +60,56 @@ test('/snow drives the backdrop, and its settings are stored', async ($, on) => 
   await ui.unmount()
 })
 
-test('the snow moves up onto a band another mod draws, and back down', async ($, on) => {
-  const { clock } = engine(on)
-  await $.session.start({ ...START, surface: null })
-  const ui = await $.ui.mount({ plugin: 'snowdrift', surface: 'desktop', component: 'Backdrop', requestId: 'theme', props: BACKDROP })
-  const lift = async () => ((await ui.find({ type: 'Shader' }))?.props as { values: { band: number } }).values.band
-  expect(await lift()).toBe(0)
-  const rows = [{ plugin: 'other', tree: { type: 'Text' as const, props: {}, children: ['a band'] } }]
-  for (const shown of [rows, []]) {
-    const list = await $.ui.mount({
-      plugin: 'snowdrift', surface: 'desktop', component: 'AbovePromptList', props: { ...BAND, rows: shown },
+const BESIDE = { maxColumns: 0, floatRows: 14, floatColumns: 120, isWorking: false, view: {} } as const
+const shape = (x: number, y: number, columns: number, rows: number) => ({ x, y, columns, rows, kind: 'interface' as const })
+// The prompt box, a wide band on it, a small button above, and what lies outside the chat.
+const BOX = shape(20, 36, 98.7, 4)
+const ONE_ROW = shape(20, 33.2, 98.7, 2.4)
+const DETAILS = shape(20, 29, 98.7, 6.6)
+const OTHERS = [shape(68, 26, 4, 1.6), shape(0, 0, 120, 10), shape(0, 10, 12, 30)]
+
+test('the snow lies on whatever stands on the prompt box, rolls into a snowman and clears', async ($, on) => {
+  engine(on)
+  await $.session.start(START)
+  const ui = await $.ui.mount({ plugin: 'snowdrift', surface: 'desktop', component: 'BesidePrompt', props: BESIDE })
+  await ui.resize({ columns: 120, rows: 40, in: 'drift' })
+  type Drawn = { props: { left: number; top: number; width: number; height: number; backgroundColor?: string } }
+  const fills = async () => {
+    const text = JSON.stringify(await ui.drawn({ in: 'drift' }))
+    expect(text.length).toBeLessThan(90_000)
+    const all: Drawn['props'][] = []
+    JSON.parse(text, (_, value) => {
+      if (value?.backgroundColor) all.push(value)
+      return value
     })
-    await clock.advance(1500)
-    expect(await lift()).toBe(shown.length)
-    await list.unmount()
+    return all
   }
+  const bottoms = async () => Math.max(...(await fills()).map(one => one.top + one.height))
+  for (const [band, top] of [[[], 36], [[ONE_ROW], 33.2], [[DETAILS], 29]] as const) {
+    await ui.setBeneath([BOX, ...band, ...OTHERS], { in: 'drift' })
+    expect(Math.abs((await bottoms()) - top)).toBeLessThan(0.05)
+  }
+
+  const roll = async (from: number, to: number, end = 28.8) => {
+    await ui.pointer({ type: 'down', x: from, y: 28, fine: { x: from, y: 28.8 }, button: 'left' })
+    for (let i = 1; i <= 30; i++) {
+      const x = from + ((to - from) * i) / 30
+      const y = i < 30 ? 28.8 : end
+      await ui.pointer({ type: 'move', x: Math.floor(x), y: Math.floor(y), fine: { x, y }, button: 'left' })
+      await ui.advance(32)
+    }
+    await ui.advance(400)
+    await ui.pointer({ type: 'up', x: Math.floor(to), y: Math.floor(end), button: 'left' })
+    await ui.advance(1500)
+  }
+  const isDrawn = async (color: string) => (await fills()).some(one => one.backgroundColor === color)
+  await roll(30, 80)
+  expect(await isDrawn('#b9c8d8')).toBe(true)
+  await roll(115, 80.3, 25.5)
+  // Only a snowman wears a scarf.
+  expect(await isDrawn('#c7403a')).toBe(true)
+  await $.command.run(snow('clear'))
+  expect(await fills()).toHaveLength(0)
   await ui.unmount()
 })
 

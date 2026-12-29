@@ -6,10 +6,10 @@ import { DEFAULTS, PRESETS, RANGES, restore, run, SWITCHES } from './settings'
 
 const PANEL = 'snow-settings'
 const STRIP_ROWS = 3
+const DRIFT_ROWS = 40
 
 const settings = atom({ plugin: 'snowdrift', key: 'settings' } as const, DEFAULTS, { shape: 'settings-2' })
 const clears = atom({ plugin: 'snowdrift', key: 'clears' } as const, 0)
-const hasBand = atom({ plugin: 'snowdrift', key: 'hasBand' } as const, false)
 // The stock page color in each mode, so no scene shows. shortcut: assumes the stock theme, read the page color if the API ever tells it.
 const PAGE =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="xMidYMid slice"><style>rect{fill:#f9f9f7}@media (prefers-color-scheme:dark){rect{fill:#181817}}</style><rect width="16" height="10"/></svg>'
@@ -63,9 +63,6 @@ function change($: EngineInterface, args: Args) {
   return mine
 }
 
-// Seen while drawing, where state cannot be written: the timer below passes it on.
-let isBandShown = false
-
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -77,12 +74,6 @@ export const register: Register = on => {
     await update($, settings, () => stored)
     // Off sets nothing: clearing here would take another mod's theme away.
     if (stored.on) await applyLook($, stored)
-    // The desktop app may attach only after the start, so the surface can still be null here.
-    if (e.surface !== 'terminal') {
-      $.clock.every(1000, async () => {
-        if ((await read($, hasBand)) !== isBandShown) await update($, hasBand, () => isBandShown)
-      })
-    }
     return next(e)
   })
 
@@ -109,10 +100,6 @@ export const register: Register = on => {
           speed: now.speed / 100,
           wind: now.wind / 100,
           size: now.size / 100,
-          settle: Number(now.settle),
-          interaction: Number(now.interaction),
-          clears: (await read($, clears)) % 2,
-          band: Number(await read($, hasBand)),
         }}
       >
         <Svg source={PAGE} alt="Falling snow" />
@@ -120,10 +107,26 @@ export const register: Register = on => {
     )
   })
 
-  // Another mod's band stands on the prompt box, so the snow has to lie on top of it.
-  on('ui.render', { component: 'AbovePromptList' }, ($, e, next) => {
-    if (e.surface === 'desktop') isBandShown = e.props.rows.length > 0 && !e.props.isCollapsed
-    return next(e)
+  // The lying snow floats in front: the app blurs whatever a backdrop shows around the prompt box.
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    const now = await read($, settings)
+    if (e.surface !== 'desktop' || !now.on || e.plugin !== 'snowdrift') return next(e)
+    const { Box, Client } = $.ui.resolve(e)
+    const columns = e.props.floatColumns
+    if (columns < 20) return next(e)
+    return (
+      <Box width={0} height={1}>
+        <Box position="absolute" left={-columns} bottom={0} width={columns} height={DRIFT_ROWS}>
+          <Client
+            key="drift"
+            module="./drift-view.tsx"
+            width={columns}
+            height={DRIFT_ROWS}
+            props={{ weather: weatherOf(now), interaction: now.interaction, clears: await read($, clears) }}
+          />
+        </Box>
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'Underlay' }, async ($, e, next) => {
