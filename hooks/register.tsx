@@ -1,0 +1,178 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import type { SnowSettings } from '../types'
+import { DEFAULTS, PRESETS, RANGES, restore, run, SWITCHES } from './settings'
+
+const PANEL = 'snow-settings'
+const STRIP_ROWS = 3
+
+const settings = atom({ plugin: 'snowdrift', key: 'settings' } as const, DEFAULTS, { shape: 'settings-2' })
+const clears = atom({ plugin: 'snowdrift', key: 'clears' } as const, 0)
+// The stock page color in each mode, so no scene shows. shortcut: assumes the stock theme, read the page color if the API ever tells it.
+const PAGE =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="xMidYMid slice"><style>rect{fill:#f9f9f7}@media (prefers-color-scheme:dark){rect{fill:#181817}}</style><rect width="16" height="10"/></svg>'
+
+const weatherOf = ({ amount, speed, wind, size, settle }: SnowSettings) => ({ amount, speed, wind, size, settle })
+
+async function applyLook($: EngineInterface, next: SnowSettings) {
+  try {
+    await (next.on ? $.theme.set({ backdrop: { scene: 'snow', glass: false } }) : $.theme.clear())
+  } catch (error) {
+    $.ui.log(`snowdrift: the theme was refused: ${String(error)}`)
+  }
+}
+
+/** Takes over what another session stored, and answers the settings in force. */
+async function sync($: EngineInterface) {
+  const now = await read($, settings)
+  const next = restore(await $.store.get('snow'))
+  if (JSON.stringify(now) === JSON.stringify(next)) return now
+  await update($, settings, () => next)
+  if (now.on !== next.on) await applyLook($, next)
+  return next
+}
+
+type Args = string | ((now: SnowSettings) => string)
+
+async function command($: EngineInterface, args: Args) {
+  const now = await sync($)
+  const outcome = run(now, typeof args === 'string' ? args : args(now))
+  const next = outcome.settings
+  if (next) {
+    await $.store.set('snow', next)
+    await update($, settings, () => next)
+    if (now.on !== next.on) await applyLook($, next)
+  }
+  if (outcome.action === 'clear') await update($, clears, n => n + 1)
+  if (outcome.action === 'settings') await $.ui.open({ id: PANEL, title: 'Snow settings', focus: true, rows: 18 })
+  return outcome.text
+}
+
+// One change at a time: each reads the store, then writes it.
+let last: Promise<unknown> = Promise.resolve()
+
+function change($: EngineInterface, args: Args) {
+  const mine = last.then(() => command($, args))
+  last = mine.catch(() => undefined)
+  return mine
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: 'snow',
+      description: 'Control the snow: on, off, light, normal, heavy, blizzard, more, less, settings, help',
+      argumentHint: '[option]',
+    })
+    const stored = restore(await $.store.get('snow'))
+    await update($, settings, () => stored)
+    // Off sets nothing: clearing here would take another mod's theme away.
+    if (stored.on) await applyLook($, stored)
+    return next(e)
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    await sync($)
+    return next(e)
+  })
+
+  on('command.run', { command: 'snow' }, async ($, e) => ({
+    text: await change($, e.args),
+    isTextDisplayOnly: true,
+  }))
+
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
+    if ((e.surface !== 'desktop' && e.surface !== 'mobile') || e.props.plugin !== 'snowdrift') return next(e)
+    const now = await read($, settings)
+    if (!now.on) return next(e)
+    const { Shader, Svg } = $.ui.resolve(e)
+    return (
+      <Shader
+        module="./backdrop.ts"
+        values={{
+          amount: now.amount / 100,
+          speed: now.speed / 100,
+          wind: now.wind / 100,
+          size: now.size / 100,
+          settle: Number(now.settle),
+          interaction: Number(now.interaction),
+          clears: (await read($, clears)) % 2,
+        }}
+      >
+        <Svg source={PAGE} alt="Falling snow" />
+      </Shader>
+    )
+  })
+
+  on('ui.render', { component: 'Underlay' }, async ($, e, next) => {
+    const now = await read($, settings)
+    if (e.surface !== 'terminal' || !now.on) return next(e)
+    const { Box, Client } = $.ui.resolve(e)
+    const { columns, rows } = e.props
+    return (
+      <Box>
+        <Client
+          key="snow"
+          module="./snow.tsx"
+          width={columns}
+          height={rows}
+          props={{ weather: weatherOf(now), columns, rows, limit: 4, clears: await read($, clears) }}
+        />
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const now = await read($, settings)
+    const isHidden = !now.on || e.props.hasSurvey || e.props.isCollapsed || e.viewport?.isFullscreen !== false
+    if (e.surface !== 'terminal' || isHidden) return next(e)
+    const { Box, Client } = $.ui.resolve(e)
+    const columns = e.props.bodyColumns
+    return (
+      <Box>
+        <Client
+          key="snow"
+          module="./snow.tsx"
+          width={columns}
+          height={STRIP_ROWS}
+          props={{ weather: weatherOf(now), columns, rows: STRIP_ROWS, limit: 1.5, clears: await read($, clears) }}
+        />
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANEL }, async ($, e) => {
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const now = await read($, settings)
+    const button = (args: string, label: string) => (
+      <Button key={args} label={label} onPress={() => change($, args)} />
+    )
+    return (
+      <Box flexDirection="column" gap={e.surface === 'terminal' ? 0 : 1}>
+        <Box gap={1} flexWrap="wrap">
+          {button(now.on ? 'off' : 'on', now.on ? 'Turn off' : 'Turn on')}
+          {Object.keys(PRESETS).map(name => button(name, name))}
+        </Box>
+        {(Object.keys(RANGES) as (keyof typeof RANGES)[]).map(name => (
+          <Box gap={1} alignItems="center">
+            <Box width={16}>
+              <Text>
+                {name}: {now[name]}
+              </Text>
+            </Box>
+            <Button key={`${name}-less`} label={`${name} -`} onPress={() => change($, held => `${name} ${held[name] - 10}`)} />
+            <Button key={`${name}-more`} label={`${name} +`} onPress={() => change($, held => `${name} ${held[name] + 10}`)} />
+          </Box>
+        ))}
+        <Box gap={1} flexWrap="wrap">
+          {SWITCHES.map(name => button(name, `${name}: ${now[name] ? 'on' : 'off'}`))}
+        </Box>
+        <Box gap={1} flexWrap="wrap">
+          {button('clear', 'Clear snow')}
+          {button('defaults', 'Restore defaults')}
+        </Box>
+      </Box>
+    )
+  })
+}

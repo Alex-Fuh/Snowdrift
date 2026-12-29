@@ -1,0 +1,6 @@
+{
+  "name": "snowdrift",
+  "description": "Winter snow for Claude Code, all year round.",
+  "owner": { "name": "Alex-Fuh" },
+  "plugins": [{ "name": "snowdrift", "source": "./" }]
+}
