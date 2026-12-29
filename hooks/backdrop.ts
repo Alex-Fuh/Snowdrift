@@ -24,6 +24,8 @@ const BAND = 56
 const SCRAPED = 1.2
 const NEW_BALL = 4
 const LARGEST = 34
+// How far past its middle a rolling ball clears the snow, in radii.
+const REACH = 0.55
 
 const hash = (x: number, y: number) => fract(sin(x * 127.1 + y * 311.7) * 43758.5453)
 
@@ -124,10 +126,15 @@ const balls: Buffer = buffer({ size: [BALLS, 3], float: 32, filter: 'nearest' },
     rest = 0
     const isOverBox = place.x > left() && place.x < right()
     if (isOverBox && place.y < top() + DEPTH + r * 2) {
-      // Rolling: it takes the snow it passes over and sits on the cleared box.
+      // Rolling: it takes exactly the snow that `snow` clears below, and sits on the cleared box.
+      const start = min(from, place.x) - REACH * r
+      const wide = abs(place.x - from) + 2 * REACH * r
       let taken = 0
-      for (let i = 0; i < 12; i++) taken += max(depthAt(mix(from, place.x, (i + 0.5) / 12)) - SCRAPED, 0) / 12
-      r = min(sqrt(r * r + (taken * abs(place.x - from)) / 3), LARGEST)
+      for (let i = 0; i < 12; i++) {
+        const at = start + ((i + 0.5) / 12) * wide
+        if (at > left() && at < right()) taken += max(depthAt(at) - SCRAPED, 0) / 12
+      }
+      r = min(sqrt(r * r + (taken * wide) / 10), LARGEST)
       place.y = top() + SCRAPED + r
     }
     spin -= (place.x - from) / max(r, 1)
@@ -160,8 +167,17 @@ const balls: Buffer = buffer({ size: [BALLS, 3], float: 32, filter: 'nearest' },
       }
     }
     if (isDown < 0.5) rest = 0
-    // Crumbs melt, so they never use up the slots.
+    // Crumbs melt. With every slot taken, so does the smallest ball that is no part of a snowman.
+    let isFull = 1
+    let isSmallest = 1
+    for (let k = 0; k < BALLS; k++) {
+      const other = cell(k, 1)
+      if (other.z < 0.5) isFull = 0
+      if (other.w > 0.5 && other.w < 1.5 && cell(k, 2).x < 0.5 && other.x < cell(me, 1).x) isSmallest = 0
+    }
+    const isLone = rest > 0.5 && rest < 1.5 && cell(me, 2).x < 0.5
     if (r < 6 && rest > 0.5) r -= pace * 1.5
+    else if (isFull > 0.5 && isLone && isSmallest > 0.5) r -= pace * 12
     if (r < 1.5 || place.y < -60 || place.x < -80 || place.x > size.x + 80) isThere = 0
   } else if (abs(swing.z - me) < 0.5 && state.w > -0.5) {
     const from = cell(state.w, 0)
@@ -207,7 +223,7 @@ const snow: Buffer = buffer({ size: [COLUMNS, 1], float: 32, filter: 'nearest' }
     const r = cell(now.z, 1).x
     const start = hand.at(vec2(2, 0)).w
     if (ball.y - r < top() + DEPTH * 0.5) {
-      const reach = 0.55 * r
+      const reach = REACH * r
       const isPassed = at > min(start, ball.x) - reach && at < max(start, ball.x) + reach
       if (isPassed) deep = min(deep, SCRAPED)
     }
