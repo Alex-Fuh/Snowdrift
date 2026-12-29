@@ -6,6 +6,8 @@ export type SnowSettings = {
   size: number
   settle: boolean
   interaction: boolean
+  /** Hold still while another window has the focus. */
+  pause: boolean
 }
 
 declare module 'claude-code' {
@@ -13,6 +15,7 @@ declare module 'claude-code' {
     snowdrift: {
       settings: Shaped<SnowSettings>
       clears: number
+      nudge: boolean
     }
   }
 }

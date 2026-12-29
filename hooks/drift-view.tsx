@@ -4,7 +4,7 @@ import { clearDrift, createDrift, grab, isResting, release, stepDrift } from './
 import type { Ball, Drift } from './drift'
 import type { Weather } from './sim'
 
-export type DriftProps = { weather: Weather; interaction: boolean; clears: number }
+export type DriftProps = { weather: Weather; interaction: boolean; pause: boolean; clears: number }
 type Ground = { x: number; y: number; columns: number }
 type Live = { props: DriftProps; ground?: Ground; drift?: Drift; ticks: number }
 type Fill = { x: number; y: number; wide: number; high: number; color: string; isRound?: boolean }
@@ -106,7 +106,7 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
     surface.setState({ live })
     surface.every(STEP, () => {
       const { drift, ground: under } = live
-      if (!drift || !under || !surface.isWindowFocused || surface.isMotionReduced) return
+      if (!drift || !under || surface.isMotionReduced || (live.props.pause && !surface.isWindowFocused)) return
       live.ticks += 1
       const isSlow = isResting(drift)
       if (isSlow && live.ticks % REST > 0) return

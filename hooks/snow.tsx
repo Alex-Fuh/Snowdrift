@@ -3,7 +3,7 @@ import type { ClientModule } from 'claude-code'
 import { createSnow, stepSnow } from './sim'
 import type { Snow, Weather } from './sim'
 
-export type SnowProps = { weather: Weather; columns: number; rows: number; limit: number; clears: number }
+export type SnowProps = { weather: Weather; columns: number; rows: number; limit: number; pause: boolean; clears: number }
 type Live = { props: SnowProps; snow: Snow }
 
 const STEP = 100
@@ -28,7 +28,7 @@ const Snowfall: ClientModule<SnowProps, { live: Live }> = (props, surface) => {
     stepSnow(live.snow, props.weather, 0)
     surface.setState({ live })
     surface.every(STEP, () => {
-      if (!surface.isWindowFocused || surface.isMotionReduced) return
+      if (surface.isMotionReduced || (live.props.pause && !surface.isWindowFocused)) return
       stepSnow(live.snow, live.props.weather, STEP / 1000)
       surface.setState({ live })
     })

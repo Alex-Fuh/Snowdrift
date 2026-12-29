@@ -2,7 +2,7 @@
 
 # snowdrift
 
-A Claude Code mod that lets it snow all year round, in the Code tab of the desktop app and in the terminal. In the desktop app the snow settles on the prompt box, and you can drag along it to roll a snowball, throw it, or stack two or three into a snowman.
+A Claude Code mod that lets it snow all year round, in the Code tab of the desktop app and in the terminal. In the desktop app the snow settles on the prompt box, and you can drag along it to roll a snowball, throw it, push other snowballs away, or stack two or three into a snowman and knock it over.
 
 ## Install
 
@@ -24,6 +24,7 @@ claude plugin install snowdrift --marketplace Alex-Fuh/Snowdrift
 | `/snow amount`, `speed`, `size` `0-100` | Set a value |
 | `/snow wind` `-100-100` | Set the wind, negative blows left |
 | `/snow settle`, `interaction` `on\|off` | Switch settling or snowballs |
+| `/snow pause` `on\|off` | Hold still while you use another window, off by default |
 | `/snow clear` | Remove the settled snow |
 | `/snow settings` | Open the settings panel |
 | `/snow defaults` | Restore the default settings |

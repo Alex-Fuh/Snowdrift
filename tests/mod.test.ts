@@ -94,7 +94,7 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
     await ui.pointer({ type: 'down', x: from, y: 28, fine: { x: from, y: 28.8 }, button: 'left' })
     for (let i = 1; i <= 30; i++) {
       const x = from + ((to - from) * i) / 30
-      const y = i < 30 ? 28.8 : end
+      const y = i < 15 ? 28.8 : end
       await ui.pointer({ type: 'move', x: Math.floor(x), y: Math.floor(y), fine: { x, y }, button: 'left' })
       await ui.advance(32)
     }
@@ -113,6 +113,21 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   await ui.unmount()
 })
 
+test('the backdrop is kept awake without focus, unless the snow may pause', async ($, on) => {
+  const { clock } = engine(on)
+  await $.session.start({ ...START, surface: null })
+  const ui = await $.ui.mount({ plugin: 'snowdrift', surface: 'desktop', component: 'Backdrop', requestId: 'theme', props: BACKDROP })
+  const values = async () => JSON.stringify((await ui.find({ type: 'Shader' }))?.props)
+  const first = await values()
+  await clock.advance(10_000)
+  const second = await values()
+  expect(second).not.toBe(first)
+  await $.command.run(snow('pause on'))
+  await clock.advance(10_000)
+  expect(await values()).toBe(second)
+  await ui.unmount()
+})
+
 test('a session that starts with the snow off sets no theme', async ($, on) => {
   const { themes } = engine(on, { ...DEFAULTS, on: false })
   await $.session.start(START)
@@ -125,6 +140,12 @@ test('the terminal snows behind the interface in fullscreen, else in a strip', a
   const under = await $.ui.mount({ plugin: 'snowdrift', surface: 'terminal', component: 'Underlay', props: UNDERLAY })
   const text = async () => JSON.stringify(await under.drawn({ in: 'snow' }))
   await under.advance(300)
+  await under.setWindowFocused(false)
+  const unfocused = await text()
+  await under.advance(2000)
+  expect(await text()).not.toBe(unfocused)
+  await under.setWindowFocused(true)
+  await $.command.run(snow('pause on'))
   const moving = await text()
   await under.setWindowFocused(false)
   const paused = await text()

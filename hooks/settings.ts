@@ -8,6 +8,7 @@ export const DEFAULTS: SnowSettings = {
   size: 50,
   settle: true,
   interaction: true,
+  pause: false,
 }
 
 export const PRESETS: Record<string, Partial<SnowSettings>> = {
@@ -24,7 +25,7 @@ export const RANGES = {
   size: [0, 100],
 } as const
 
-export const SWITCHES = ['settle', 'interaction'] as const
+export const SWITCHES = ['settle', 'interaction', 'pause'] as const
 
 type NumberName = keyof typeof RANGES
 type SwitchName = (typeof SWITCHES)[number]
@@ -68,6 +69,7 @@ export const HELP = [
   '/snow amount|speed|size 0-100',
   '/snow wind -100-100        negative blows left',
   '/snow settle|interaction on|off',
+  '/snow pause on|off         stop while another window is in use',
 ].join('\n')
 
 const show = (value: number | boolean) => (typeof value === 'number' ? String(value) : value ? 'on' : 'off')

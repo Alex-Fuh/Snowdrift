@@ -8,8 +8,9 @@ const PANEL = 'snow-settings'
 const STRIP_ROWS = 3
 const DRIFT_ROWS = 40
 
-const settings = atom({ plugin: 'snowdrift', key: 'settings' } as const, DEFAULTS, { shape: 'settings-2' })
+const settings = atom({ plugin: 'snowdrift', key: 'settings' } as const, DEFAULTS, { shape: 'settings-3' })
 const clears = atom({ plugin: 'snowdrift', key: 'clears' } as const, 0)
+const nudge = atom({ plugin: 'snowdrift', key: 'nudge' } as const, false)
 // The stock page color in each mode, so no scene shows. shortcut: assumes the stock theme, read the page color if the API ever tells it.
 const PAGE =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="xMidYMid slice"><style>rect{fill:#f9f9f7}@media (prefers-color-scheme:dark){rect{fill:#181817}}</style><rect width="16" height="10"/></svg>'
@@ -74,6 +75,13 @@ export const register: Register = on => {
     await update($, settings, () => stored)
     // Off sets nothing: clearing here would take another mod's theme away.
     if (stored.on) await applyLook($, stored)
+    // Without the focus the app rests a backdrop after 20 seconds in which nothing about it changed.
+    if (e.surface !== 'terminal') {
+      $.clock.every(10_000, async () => {
+        const now = await read($, settings)
+        if (now.on && !now.pause) await update($, nudge, is => !is)
+      })
+    }
     return next(e)
   })
 
@@ -96,7 +104,8 @@ export const register: Register = on => {
       <Shader
         module="./backdrop.ts"
         values={{
-          amount: now.amount / 100,
+          // Too small a change to see, or for the shader to notice.
+          amount: now.amount / 100 - ((await read($, nudge)) ? 0.00001 : 0),
           speed: now.speed / 100,
           wind: now.wind / 100,
           size: now.size / 100,
@@ -122,7 +131,7 @@ export const register: Register = on => {
             module="./drift-view.tsx"
             width={columns}
             height={DRIFT_ROWS}
-            props={{ weather: weatherOf(now), interaction: now.interaction, clears: await read($, clears) }}
+            props={{ weather: weatherOf(now), interaction: now.interaction, pause: now.pause, clears: await read($, clears) }}
           />
         </Box>
       </Box>
@@ -141,7 +150,7 @@ export const register: Register = on => {
           module="./snow.tsx"
           width={columns}
           height={rows}
-          props={{ weather: weatherOf(now), columns, rows, limit: 4, clears: await read($, clears) }}
+          props={{ weather: weatherOf(now), columns, rows, limit: 4, pause: now.pause, clears: await read($, clears) }}
         />
       </Box>
     )
@@ -160,7 +169,7 @@ export const register: Register = on => {
           module="./snow.tsx"
           width={columns}
           height={STRIP_ROWS}
-          props={{ weather: weatherOf(now), columns, rows: STRIP_ROWS, limit: 1.5, clears: await read($, clears) }}
+          props={{ weather: weatherOf(now), columns, rows: STRIP_ROWS, limit: 1.5, pause: now.pause, clears: await read($, clears) }}
         />
       </Box>
     )
@@ -190,7 +199,7 @@ export const register: Register = on => {
           </Box>
         ))}
         <Box gap={1} flexWrap="wrap">
-          {SWITCHES.map(name => button(name, `${name}: ${now[name] ? 'on' : 'off'}`))}
+          {SWITCHES.map(name => button(name, `${name === 'pause' ? 'pause without focus' : name}: ${now[name] ? 'on' : 'off'}`))}
         </Box>
         <Box gap={1} flexWrap="wrap">
           {button('clear', 'Clear snow')}
