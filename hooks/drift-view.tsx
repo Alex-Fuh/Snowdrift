@@ -46,9 +46,11 @@ const charactersOf = (fills: readonly Fill[]) => fills.reduce((sum, fill) => sum
 
 /** What stands under the snow: the prompt box, and the top edge of what stands on it. */
 function groundOf(beneath: readonly Beneath[], columns: number): { box: Ground; ground: Ground } | undefined {
-  // The prompt box ends just before `columns`, and what lies outside the chat starts at the top.
+  // The prompt box and what stands on it end just before `columns`, the glow of a voice call behind them goes on.
+  // What lies outside the chat starts at the top.
   const solid = beneath
-    .filter(one => one.kind === 'interface' && one.y > 0.05 && one.x < columns - 3 && one.x + one.columns > columns - 3)
+    .filter(one => one.kind === 'interface' && one.y > 0.05 && one.x < columns - 3)
+    .filter(one => one.x + one.columns > columns - 3 && one.x + one.columns < columns)
     .sort((a, b) => b.y + b.rows - a.y - a.rows)
   const box = solid[0]
   if (!box) return undefined

@@ -72,6 +72,8 @@ const shape = (x: number, y: number, columns: number, rows: number) => ({ x, y, 
 const BOX = shape(20, 36, 98.7, 4)
 const ONE_ROW = shape(20, 33.2, 98.7, 2.4)
 const DETAILS = shape(20, 29, 98.7, 6.6)
+// The glow behind the prompt box during a voice call.
+const GLOW = shape(-5, 14, 148.7, 30)
 const OTHERS = [shape(68, 26, 4, 1.6), shape(0, 0, 240, 10), shape(0, 10, 12, 30), shape(130, 12, 20, 28)]
 
 test('the snow lies on whatever stands on the prompt box, rolls into a snowman and clears', async ($, on) => {
@@ -91,7 +93,7 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
     return all
   }
   const bottoms = async () => Math.max(...(await fills()).map(one => one.top + one.height))
-  for (const [band, top] of [[[], 36], [[ONE_ROW], 33.2], [[DETAILS], 29]] as const) {
+  for (const [band, top] of [[[], 36], [[ONE_ROW], 33.2], [[GLOW], 36], [[GLOW, ONE_ROW], 33.2], [[DETAILS], 29]] as const) {
     await ui.setBeneath([BOX, ...band, ...OTHERS], { in: 'drift' })
     // The feet of the snow reach half a row further, where the app cuts them off.
     expect(Math.abs((await bottoms()) - top - 0.5)).toBeLessThan(0.06)
