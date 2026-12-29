@@ -21,7 +21,8 @@ const Snowfall: ClientModule<SnowProps, { live: Live }> = (props, surface) => {
   const live = surface.state?.live ?? { props, snow: create(props) }
   const old = live.props
   live.props = props
-  if (old.columns !== props.columns || old.rows !== props.rows || old.limit !== props.limit) live.snow = create(props)
+  if (old.columns !== props.columns || old.rows !== props.rows) live.snow = create(props)
+  live.snow.limit = props.limit
   if (old.clears !== props.clears) live.snow.pile.fill(0)
 
   if (surface.state === undefined) {

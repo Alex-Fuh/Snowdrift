@@ -154,6 +154,11 @@ test('the terminal snows behind the interface in fullscreen, else in a strip', a
   await under.advance(2000)
   expect(await text()).not.toBe(unfocused)
   await under.setWindowFocused(true)
+  const lying = async () => [...(await text())].filter(glyph => '▁▂▃▄▅▆▇█'.includes(glyph)).length
+  await under.advance(60_000)
+  const before = await lying()
+  await $.command.run(snow('height 60'))
+  expect(await lying()).toBeGreaterThan(before * 0.9)
   await $.command.run(snow('pause on'))
   const moving = await text()
   await under.setWindowFocused(false)
