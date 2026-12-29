@@ -77,9 +77,12 @@ export const register: Register = on => {
     await update($, settings, () => stored)
     // Off sets nothing: clearing here would take another mod's theme away.
     if (stored.on) await applyLook($, stored)
-    $.clock.every(1000, async () => {
-      if ((await read($, hasBand)) !== isBandShown) await update($, hasBand, () => isBandShown)
-    })
+    // The desktop app may attach only after the start, so the surface can still be null here.
+    if (e.surface !== 'terminal') {
+      $.clock.every(1000, async () => {
+        if ((await read($, hasBand)) !== isBandShown) await update($, hasBand, () => isBandShown)
+      })
+    }
     return next(e)
   })
 

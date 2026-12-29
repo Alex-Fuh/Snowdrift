@@ -67,7 +67,7 @@ test('/snow drives the backdrop, and its settings are stored', async ($, on) => 
 
 test('the snow moves up onto a band another mod draws, and back down', async ($, on) => {
   const { clock } = engine(on)
-  await $.session.start(START)
+  await $.session.start({ ...START, surface: null })
   const ui = await $.ui.mount({ plugin: 'snowdrift', surface: 'desktop', component: 'Backdrop', requestId: 'theme', props: BACKDROP })
   const lift = async () => ((await ui.find({ type: 'Shader' }))?.props as { values: { band: number } }).values.band
   expect(await lift()).toBe(0)
