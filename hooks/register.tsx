@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { SnowSettings } from '../types'
 import { DEFAULTS, PRESETS, RANGES, restore, run, SWITCHES } from './settings'
@@ -176,34 +176,112 @@ export const register: Register = on => {
     )
   })
 
+  // A slider of the panel was moved.
+  on('ui.message', { component: 'Pane' }, async ($, e, next) => {
+    if (!Object.hasOwn(RANGES, e.element) || typeof e.data !== 'number') return next(e)
+    await change($, `${e.element} ${e.data}`)
+    return {}
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANEL }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
+    // Only the desktop app draws sliders and switches, elsewhere plain buttons do the same.
+    const app = e.surface === 'desktop' ? $.ui.resolve(e) : undefined
     const now = await read($, settings)
-    const button = (args: string, label: string) => (
-      <Button key={args} label={label} onPress={() => change($, args)} />
+
+    const button = (args: string, label: string, isPicked = false) => (
+      <Button key={args} label={label} variant={isPicked ? 'primary' : 'secondary'} onPress={() => change($, args)} />
     )
-    return (
-      <Box flexDirection="column" gap={e.surface === 'terminal' ? 0 : 1}>
-        <Box gap={1} flexWrap="wrap">
-          {button(now.on ? 'off' : 'on', now.on ? 'Turn off' : 'Turn on')}
-          {Object.keys(PRESETS).map(name => button(name, name))}
-        </Box>
-        {(Object.keys(RANGES) as (keyof typeof RANGES)[]).map(name => (
-          <Box gap={1} alignItems="center">
-            <Box width={16}>
-              <Text>
-                {name}: {now[name]}
-              </Text>
-            </Box>
-            <Button key={`${name}-less`} label={`${name} -`} onPress={() => change($, held => `${name} ${held[name] - 10}`)} />
-            <Button key={`${name}-more`} label={`${name} +`} onPress={() => change($, held => `${name} ${held[name] + 10}`)} />
+    const row = (label: string, control: RenderElement) => (
+      <Box alignItems="center" justifyContent="space-between" gap={2}>
+        <Text>{label}</Text>
+        {control}
+      </Box>
+    )
+    const toggle = (label: string, name: 'on' | (typeof SWITCHES)[number]) => {
+      const isOn = now[name]
+      const args = name === 'on' ? (isOn ? 'off' : 'on') : name
+      if (!app) return row(label, button(args, isOn ? 'on' : 'off'))
+      const color = isOn ? 'suggestion' : 'promptBorder'
+      return row(
+        label,
+        <Button key={args} plain label={`${label}: ${isOn ? 'on' : 'off'}`} onPress={() => change($, args)}>
+          <Box
+            width={4.6}
+            height={1}
+            paddingX={0.2}
+            paddingY={0}
+            alignItems="center"
+            justifyContent={isOn ? 'flex-end' : 'flex-start'}
+            borderStyle="round"
+            borderColor="#00000000"
+            backgroundColor={color}
+          >
+            <Box width={1.8} height={0.7} padding={0} borderStyle="round" borderColor="#ffffff" backgroundColor="#ffffff" />
           </Box>
-        ))}
-        <Box gap={1} flexWrap="wrap">
-          {SWITCHES.map(name => button(name, `${name === 'pause' ? 'pause without focus' : name}: ${now[name] ? 'on' : 'off'}`))}
-          {button(`fps ${now.fps === 60 ? 30 : 60}`, `fps: ${now.fps}`)}
+        </Button>,
+      )
+    }
+    const range = (label: string, name: keyof typeof RANGES) => {
+      const [low, high] = RANGES[name]
+      if (app) {
+        return (
+          <Box alignItems="center" gap={2}>
+            <Box width={11} flexShrink={0}>
+              <Text>{label}</Text>
+            </Box>
+            <app.Client key={name} module="./slider.tsx" flexGrow={1} height={1} props={{ value: now[name], low, high }} />
+          </Box>
+        )
+      }
+      return row(
+        label,
+        <Box gap={1} alignItems="center">
+          <Button key={`${name}-less`} label="-" onPress={() => change($, held => `${name} ${held[name] - 10}`)} />
+          <Box width={4} justifyContent="center">
+            <Text>{String(now[name])}</Text>
+          </Box>
+          <Button key={`${name}-more`} label="+" onPress={() => change($, held => `${name} ${held[name] + 10}`)} />
+        </Box>,
+      )
+    }
+    const group = (title: string, ...rows: RenderElement[]) => (
+      <Box flexDirection="column" gap="xs">
+        <Text size="footnote" weight="semibold" dimColor>
+          {title}
+        </Text>
+        <Box
+          flexDirection="column"
+          gap={e.surface === 'terminal' ? 0 : 'md'}
+          {...(e.surface !== 'terminal' && { borderStyle: 'round', backgroundColor: 'userMessageBackground' })}
+        >
+          {rows}
         </Box>
-        <Box gap={1} flexWrap="wrap">
+      </Box>
+    )
+    const isPreset = (name: string) =>
+      Object.entries(PRESETS[name] ?? {}).every(([key, value]) => now[key as keyof SnowSettings] === value)
+
+    return (
+      <Box flexDirection="column" gap={e.surface === 'terminal' ? 0 : 'lg'}>
+        {group(
+          'Snow',
+          toggle('Let it snow', 'on'),
+          <Box gap="xs" flexWrap="wrap">
+            {Object.keys(PRESETS).map(name => button(name, name[0]?.toUpperCase() + name.slice(1), isPreset(name)))}
+          </Box>,
+        )}
+        {group('Falling flakes', range('Amount', 'amount'), range('Speed', 'speed'), range('Wind', 'wind'), range('Size', 'size'))}
+        {group('Settled snow', toggle('Let snow settle', 'settle'), range('Height', 'height'), toggle('Roll snowballs', 'interaction'))}
+        {group(
+          'Performance',
+          row(
+            'Frames per second',
+            <Box gap="xs">{[30, 60].map(fps => button(`fps ${fps}`, String(fps), now.fps === fps))}</Box>,
+          ),
+          toggle('Pause in other windows', 'pause'),
+        )}
+        <Box gap="xs" justifyContent="flex-end">
           {button('clear', 'Clear snow')}
           {button('defaults', 'Restore defaults')}
         </Box>
