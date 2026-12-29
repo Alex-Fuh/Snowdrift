@@ -63,7 +63,7 @@ test('the smallest loose ball makes room when all are taken, and snow melts when
   const drift = createDrift(WIDE, 0.9, 50)
   for (let i = 0; i < 10; i++) {
     drift.deep.fill(10)
-    roll(drift, 30 + i * 70, 60 + i * 70, 0.3)
+    expect(roll(drift, 30 + i * 70, 60 + i * 70, 0.3)).not.toBeNull()
     release(drift)
     run(drift, 0.3)
   }

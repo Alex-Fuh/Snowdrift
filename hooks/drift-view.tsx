@@ -1,13 +1,24 @@
 import type { Beneath, ClientModule } from 'claude-code'
 
-import { clearDrift, createDrift, grab, isResting, release, stepDrift } from './drift'
+import { clearDrift, createDrift, grab, isResting, isStill, release, stepDrift } from './drift'
 import type { Ball, Drift } from './drift'
 import type { Weather } from './sim'
+import type { HighBall } from '../types'
 
 /** `columns` is where the prompt box ends, the region goes on to the right of it. */
 type DriftProps = { weather: Weather; interaction: boolean; pause: boolean; clears: number; columns: number }
 type Ground = { x: number; y: number; columns: number }
-type Live = { props: DriftProps; ground?: Ground; drift?: Drift; ticks: number }
+type Live = {
+  props: DriftProps
+  ground?: Ground
+  box?: Ground
+  edge: number
+  drift?: Drift
+  ticks: number
+  isDrawn?: boolean
+  thrown?: Ball
+  told?: HighBall
+}
 type Fill = { x: number; y: number; wide: number; high: number; color: string; isRound?: boolean }
 
 const STEP = 16
@@ -27,32 +38,55 @@ const OVERLAP = 1.5
 const GLITTER = '#ffffffd0'
 const GLITTERS = 26
 // A drawing past 100000 characters is refused, so the finer parts give way to many large balls.
-const MOST_CHARACTERS = 92_000
+const MOST_CHARACTERS = 98_000
 const CORNER = 10
-// The largest snowman is 186 points high. In a window too low for it the app may cut it, but the edge must not press it down.
-const LOWEST_ROOF = 190
 const SPECKS = [0.4, 2.1, 3.3, 5.2]
 
 const charactersOf = (fills: readonly Fill[]) => fills.reduce((sum, fill) => sum + (fill.isRound ? 205 : 150), 0)
 
-/** The top edge of what stands on the prompt box, or of the box itself. */
-function groundOf(beneath: readonly Beneath[], columns: number): Ground | undefined {
-  // The prompt box ends just before `columns`, and what lies outside the chat starts at the top.
+/** What stands under the snow: the prompt box, and the top edge of what stands on it. */
+function groundOf(beneath: readonly Beneath[], columns: number): { box: Ground; ground: Ground } | undefined {
+  // The prompt box and what stands on it end just before `columns`, the glow of a voice call behind them goes on.
+  // What lies outside the chat starts at the top.
   const solid = beneath
-    .filter(one => one.kind === 'interface' && one.y > 0.05 && one.x < columns - 3 && one.x + one.columns > columns - 3)
+    .filter(one => one.kind === 'interface' && one.y > 0.05 && one.x < columns - 3)
+    .filter(one => one.x + one.columns > columns - 3 && one.x + one.columns < columns)
     .sort((a, b) => b.y + b.rows - a.y - a.rows)
   const box = solid[0]
   if (!box) return undefined
   // shortcut: a band without a background of its own is not seen, measure its lines if one shows up.
-  return solid.reduce((top, one) => {
+  const ground = solid.reduce((top, one) => {
     const isOnTop = one.y < top.y && one.y + one.rows > top.y - 2 && one.columns > box.columns / 2
     return isOnTop ? one : top
   }, box)
+  return { box, ground }
 }
 
-/** The row above which the app shows nothing: what lies there spans the chat from the top of the region down. */
-const roofOf = (beneath: readonly Beneath[], ground: Ground) =>
-  Math.max(0, ...beneath.filter(one => one.y <= 0.05 && one.columns > ground.columns).map(one => one.y + one.rows))
+/** The row above which the app shows nothing of the region. What lies there spans the whole chat. */
+const edgeOf = (beneath: readonly Beneath[], box: Ground) =>
+  Math.max(0, ...beneath.filter(one => one.y < 0.05 && one.columns > box.columns).map(one => one.y + one.rows))
+
+/** Tells the backdrop about the ball it draws above where the drift ends, and where that is. */
+function tell(live: Live, post: (data: HighBall) => void) {
+  const { drift, ground, box, told, thrown } = live
+  if (!drift || !ground || !box) return
+  // The ball is measured from what stands on the prompt box.
+  const isBack = thrown && thrown.vy <= 0 && ground.y - (thrown.y + thrown.r) / CELL.high > live.edge
+  const { held } = drift
+  let ball = 0
+  if (held) {
+    live.thrown = held
+    // It grows while it rolls. Only once it is lifted is its size settled.
+    const isLifted = held.y > held.r + 8
+    ball = isLifted || !told || told.ball <= 0 ? held.r : told.ball
+  } else if (thrown && drift.balls.includes(thrown) && !thrown.on && !isBack) {
+    ball = -thrown.r
+  }
+  const edge = box.y - live.edge
+  if (ball === told?.ball && edge === told.edge && box.columns === told.columns) return
+  live.told = { ball, edge, columns: box.columns }
+  post(live.told)
+}
 
 const dot = (x: number, y: number, r: number, color: string, top = y + r): Fill =>
   ({ x: x - r, y: top, wide: r * 2, high: top - y + r, color, isRound: true })
@@ -106,11 +140,10 @@ function outline(deep: readonly number[], wide: number) {
     return dot(x, 0, CORNER, SNOW, depthAt(deep, x / wide))
   }).filter(fill => fill.y > 0.3)
   // Tops land on whole pixels, so one more pixel, only partly covered, stands for the rest of the height.
-  const rests = columns.flatMap(fill => {
-    const rest = fill.y % 1
-    if (rest < 0.15) return []
-    const alpha = Math.round((1 - Math.sqrt(1 - Math.min(rest, 0.95))) * 255)
-    return [{ ...fill, y: Math.ceil(fill.y), color: SNOW + alpha.toString(16).padStart(2, '0') }]
+  // Eight steps of it are enough: the app sets the style of every box that changed anew.
+  const rests = columns.map(fill => {
+    const alpha = Math.round((1 - Math.sqrt(1 - Math.floor((fill.y % 1) * 8) / 8)) * 255)
+    return { ...fill, y: Math.ceil(fill.y), color: SNOW + alpha.toString(16).padStart(2, '0') }
   })
   return { rests, columns: columns.map(fill => ({ ...fill, y: Math.floor(fill.y) || fill.y })) }
 }
@@ -137,7 +170,7 @@ function inside(deep: readonly number[], wide: number): Fill[][] {
     const depth = depthAt(deep, share)
     const size = i % 3 ? 1 : 2
     if (depth > 8) {
-      glitter.push({ x: share * wide, y: depth * (0.5 + 0.35 * Math.sin(i * 7.7)), wide: size, high: size, color: GLITTER })
+      glitter.push({ x: share * wide, y: Math.round(depth * (0.5 + 0.35 * Math.sin(i * 7.7))), wide: size, high: size, color: GLITTER })
     }
   }
   return [...layers, glitter]
@@ -146,14 +179,15 @@ function inside(deep: readonly number[], wide: number): Fill[][] {
 /** The snow on the prompt box, or on the band above it, and the balls rolled from it. */
 const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => {
   const { Box } = surface.elements
-  const live = surface.state?.live ?? { props, ticks: 0 }
+  const live = surface.state?.live ?? { props, edge: 0, ticks: 0 }
   if (live.drift && live.props.clears !== props.clears) clearDrift(live.drift)
   live.props = props
-  live.ground = groundOf(surface.beneath, props.columns)
+  const under = groundOf(surface.beneath, props.columns)
+  live.ground = under?.ground
+  live.box = under?.box
+  if (under) live.edge = edgeOf(surface.beneath, under.box)
   const { ground } = live
   if (ground) live.drift ??= createDrift(ground.columns * CELL.wide, props.weather.settle ? 0.6 : 0, props.weather.height)
-
-  if (live.drift && ground) live.drift.roof = Math.max((ground.y - roofOf(surface.beneath, ground)) * CELL.high - 2, LOWEST_ROOF)
 
   if (surface.state === undefined) {
     surface.setState({ live })
@@ -161,10 +195,14 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
       const { drift, ground: under } = live
       if (!drift || !under || surface.isMotionReduced || (live.props.pause && !surface.isWindowFocused)) return
       live.ticks += 1
+      tell(live, surface.post)
       const isSlow = isResting(drift)
       if (isSlow && live.ticks % REST > 0) return
       stepDrift(drift, live.props.weather, under.columns * CELL.wide, ((isSlow ? REST : 1) * STEP) / 1000)
-      surface.setState({ live })
+      // A ball above the edge is drawn by the backdrop alone, so there is nothing new to draw here once it has left.
+      const wasDrawn = live.isDrawn
+      live.isDrawn = drift.balls.some(ball => !isStill(ball) && under.y - (ball.y - ball.r) / CELL.high > live.edge)
+      if (wasDrawn || live.isDrawn || live.ticks % REST === 0) surface.setState({ live })
     })
     surface.onPointer(event => {
       const { drift, ground: under } = live
@@ -186,24 +224,27 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
   const balls = drift.balls.flatMap(ball => ballFills(ball, drift.balls))
   let room = MOST_CHARACTERS - charactersOf(columns) - charactersOf(balls)
   const ifRoomy = (part: Fill[]) => {
-    const cost = charactersOf(part)
-    if (cost > room) return []
-    room -= cost
-    return part
+    room -= charactersOf(part)
+    return room < 0 ? [] : part
   }
-  const fills = [...ifRoomy(rests), ...columns, ...inside(drift.deep, wide).flatMap(ifRoomy), ...balls]
+  // In a box each, or one more in the first would move all the others on, and the app would set them all anew.
+  const groups = [ifRoomy(rests), columns, ...inside(drift.deep, wide).map(ifRoomy), balls]
   return (
     <Box width={surface.columns} height={surface.rows}>
-      {fills.map(fill => (
-        <Box
-          position="absolute"
-          left={round(ground.x + fill.x / CELL.wide)}
-          top={round(ground.y - fill.y / CELL.high)}
-          width={round(fill.wide / CELL.wide)}
-          height={round(fill.high / CELL.high)}
-          backgroundColor={fill.color}
-          {...(fill.isRound && { borderStyle: 'round', borderColor: fill.color, padding: 0 })}
-        />
+      {groups.map(group => (
+        <Box position="absolute" left={0} top={0} width={surface.columns} height={surface.rows}>
+          {group.map(fill => (
+            <Box
+              position="absolute"
+              left={round(ground.x + fill.x / CELL.wide)}
+              top={round(ground.y - fill.y / CELL.high)}
+              width={round(fill.wide / CELL.wide)}
+              height={round(fill.high / CELL.high)}
+              backgroundColor={fill.color}
+              {...(fill.isRound && { borderStyle: 'round', borderColor: fill.color, padding: 0 })}
+            />
+          ))}
+        </Box>
       ))}
     </Box>
   )

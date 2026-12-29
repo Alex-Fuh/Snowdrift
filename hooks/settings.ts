@@ -1,4 +1,5 @@
 import type { SnowSettings } from '../types'
+import { clamp } from './sim'
 
 export const DEFAULTS: SnowSettings = {
   on: true,
@@ -38,7 +39,7 @@ const isSwitchName = (name: string): name is SwitchName =>
   (SWITCHES as readonly string[]).includes(name)
 
 const clampTo = (name: NumberName, value: number) =>
-  Math.min(RANGES[name][1], Math.max(RANGES[name][0], Math.round(value)))
+  clamp(Math.round(value), RANGES[name][0], RANGES[name][1])
 
 /** Stored settings are outside input: keep what fits, default the rest. */
 export function restore(stored: unknown): SnowSettings {

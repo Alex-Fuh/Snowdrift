@@ -13,7 +13,8 @@ const BLOCKS = ' ▁▂▃▄▅▆▇█'
 
 const glyphs = (size: number) => (size < 34 ? '..·' : size < 67 ? '·+*' : '*❅❆')
 
-const create = ({ columns, rows, limit }: SnowProps) => createSnow(columns, rows, limit, limit * 0.2)
+const create = ({ weather, columns, rows, limit }: SnowProps) =>
+  createSnow(columns, rows, limit, weather.settle ? limit * 0.2 : 0)
 
 /** The falling snow of the terminal: behind the interface, or as a strip above the prompt. */
 const Snowfall: ClientModule<SnowProps, { live: Live }> = (props, surface) => {
@@ -40,7 +41,7 @@ const Snowfall: ClientModule<SnowProps, { live: Live }> = (props, surface) => {
   const cells = Array.from({ length: snow.height }, () => Array<[string, string]>(snow.width).fill([' ', '']))
   const put = (x: number, y: number, glyph: string, color: string) => {
     const line = cells[y]
-    if (line && x < snow.width) line[x] = [glyph, color]
+    if (line) line[x] = [glyph, color]
   }
   for (const one of snow.flakes) {
     put(Math.floor(one.x), Math.floor(one.y), marks[one.depth] ?? '*', COLORS[one.depth] ?? PILE)

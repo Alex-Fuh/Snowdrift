@@ -72,6 +72,8 @@ const shape = (x: number, y: number, columns: number, rows: number) => ({ x, y, 
 const BOX = shape(20, 36, 98.7, 4)
 const ONE_ROW = shape(20, 33.2, 98.7, 2.4)
 const DETAILS = shape(20, 29, 98.7, 6.6)
+// The glow behind the prompt box during a voice call.
+const GLOW = shape(-5, 14, 148.7, 30)
 const OTHERS = [shape(68, 26, 4, 1.6), shape(0, 0, 240, 10), shape(0, 10, 12, 30), shape(130, 12, 20, 28)]
 
 test('the snow lies on whatever stands on the prompt box, rolls into a snowman and clears', async ($, on) => {
@@ -82,7 +84,7 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   type Drawn = { props: { left: number; top: number; width: number; height: number; backgroundColor?: string; borderStyle?: string } }
   const fills = async () => {
     const text = JSON.stringify(await ui.drawn({ in: 'drift' }))
-    expect(text.length).toBeLessThan(90_000)
+    expect(text.length).toBeLessThan(96_000)
     const all: Drawn['props'][] = []
     JSON.parse(text, (_, value) => {
       if (value?.backgroundColor) all.push(value)
@@ -91,7 +93,7 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
     return all
   }
   const bottoms = async () => Math.max(...(await fills()).map(one => one.top + one.height))
-  for (const [band, top] of [[[], 36], [[ONE_ROW], 33.2], [[DETAILS], 29]] as const) {
+  for (const [band, top] of [[[], 36], [[ONE_ROW], 33.2], [[GLOW], 36], [[GLOW, ONE_ROW], 33.2], [[DETAILS], 29]] as const) {
     await ui.setBeneath([BOX, ...band, ...OTHERS], { in: 'drift' })
     // The feet of the snow reach half a row further, where the app cuts them off.
     expect(Math.abs((await bottoms()) - top - 0.5)).toBeLessThan(0.06)
@@ -126,25 +128,38 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   // A ball held beside the prompt box is there too, not cut off at its edge.
   const drift = await ui.find({ type: 'Client' })
   expect(Number(drift?.props.width)).toBeGreaterThan(150)
-  // A window with hardly any room above the prompt box leaves the snowman standing while another ball moves.
-  await ui.setBeneath([BOX, DETAILS, shape(0, 0, 240, 27)], { in: 'drift' })
-  await roll(117, 112)
-  expect(await isDrawn('#c7403a')).toBe(true)
-  await ui.setBeneath([BOX, DETAILS, ...OTHERS], { in: 'drift' })
-  // The app shows nothing above row 10, so a ball lifted or thrown up there stays whole below it.
-  const highest = async () => Math.min(...(await fills()).map(one => one.top))
-  await ui.pointer({ type: 'down', x: 116, y: 28, fine: { x: 116, y: 28.8 }, button: 'left' })
-  await ui.pointer({ type: 'move', x: 116, y: 20, button: 'left' })
-  await ui.advance(100)
-  await ui.pointer({ type: 'move', x: 116, y: 2, button: 'left' })
+  // Above row 10 the app shows none of this, so the backdrop draws the ball there until it is back.
+  const scene = await $.ui.mount({ plugin: 'snowdrift', surface: 'desktop', component: 'Backdrop', requestId: 'theme', props: BACKDROP })
+  const high = async () => (await scene.find({ type: 'Shader' }))?.props.values as { ball: number; edge: number }
+  expect((await high()).ball).toBe(0)
+  // By then the snowman stands still, so only this ball has the drift drawn again.
+  await ui.advance(4000)
+  await ui.pointer({ type: 'down', x: 60, y: 28, fine: { x: 60, y: 28.8 }, button: 'left' })
   await ui.advance(32)
-  expect(await highest()).toBeGreaterThan(10)
-  expect(await highest()).toBeLessThan(10.5)
-  await ui.pointer({ type: 'up', x: 116, y: 2, button: 'left' })
-  for (let i = 0; i < 20; i++) {
+  await ui.pointer({ type: 'move', x: 60, y: 2, button: 'left' })
+  await ui.advance(100)
+  expect((await high()).ball).toBeGreaterThan(3)
+  expect((await high()).edge).toBe(26)
+  // The drift itself has drawn it leave, and then rests.
+  expect((await fills()).some(one => one.backgroundColor === '#b9c8d8' && Math.abs(one.left - 60) < 4 && one.top > 10)).toBe(false)
+  const drawings = new Set<string>()
+  for (let i = 0; i < 10; i++) {
+    await ui.pointer({ type: 'move', x: 60, y: 2, fine: { x: 60, y: 2 + i / 10 }, button: 'left' })
     await ui.advance(16)
-    expect(await highest()).toBeGreaterThan(10)
+    drawings.add(JSON.stringify(await fills()))
   }
+  expect(drawings.size).toBeLessThan(3)
+  await ui.pointer({ type: 'up', x: 60, y: 2, button: 'left' })
+  await ui.advance(100)
+  expect((await high()).ball).toBeLessThan(-3)
+  await ui.advance(4000)
+  expect((await high()).ball).toBe(0)
+  // It learns of a new edge before the next ball is taken.
+  await ui.setBeneath([BOX, DETAILS, shape(0, 0, 240, 20)], { in: 'drift' })
+  await ui.advance(100)
+  expect((await high()).edge).toBe(16)
+  await ui.setBeneath([BOX, DETAILS, ...OTHERS], { in: 'drift' })
+  await scene.unmount()
   await $.command.run(snow('clear'))
   expect(await fills()).toHaveLength(0)
   await ui.unmount()
@@ -201,6 +216,10 @@ test('the terminal snows behind the interface in fullscreen, else in a strip', a
   await under.advance(2000)
   expect(await text()).toBe(still)
   await under.unmount()
+  await $.command.run(snow('settle off'))
+  const bare = await $.ui.mount({ plugin: 'snowdrift', surface: 'terminal', component: 'Underlay', props: UNDERLAY })
+  expect(/[▁▂▃▄▅▆▇█]/.test(JSON.stringify(await bare.drawn({ in: 'snow' })))).toBe(false)
+  await bare.unmount()
 
   for (const isFullscreen of [true, false]) {
     const band = await $.ui.mount({

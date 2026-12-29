@@ -20,7 +20,7 @@ const SliderView: ClientModule<SliderProps, { live: Slider }> = (props, surface)
   live.props = props
   // What was picked shows at once, until the setting has caught up with it.
   if (!live.isDown && live.held === props.value) live.held = undefined
-  const wide = Math.max(surface.columns - NUMBER - KNOB, 1)
+  const room = () => Math.max(surface.columns - NUMBER - KNOB, 1)
 
   if (surface.state === undefined) {
     surface.setState({ live })
@@ -36,8 +36,7 @@ const SliderView: ClientModule<SliderProps, { live: Slider }> = (props, surface)
       if (event.type === 'down' && event.button === 'left') live.isDown = true
       if (live.isDown && (event.type === 'down' || event.type === 'move')) {
         const { low, high } = live.props
-        const room = Math.max(surface.columns - NUMBER - KNOB, 1)
-        pick(low + (((event.fine?.x ?? event.x + 0.5) - KNOB / 2) / room) * (high - low))
+        pick(low + (((event.fine?.x ?? event.x + 0.5) - KNOB / 2) / room()) * (high - low))
       }
       if (event.type === 'up') {
         live.isDown = false
@@ -50,6 +49,7 @@ const SliderView: ClientModule<SliderProps, { live: Slider }> = (props, surface)
     })
   }
 
+  const wide = room()
   const value = live.held ?? props.value
   const at = (one: number) => ((one - props.low) / (props.high - props.low)) * wide
   const zero = at(Math.max(props.low, 0))
