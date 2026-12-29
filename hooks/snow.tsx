@@ -3,7 +3,7 @@ import type { ClientModule } from 'claude-code'
 import { createSnow, stepSnow } from './sim'
 import type { Snow, Weather } from './sim'
 
-export type SnowProps = { weather: Weather; columns: number; rows: number; limit: number; pause: boolean; clears: number }
+type SnowProps = { weather: Weather; columns: number; rows: number; limit: number; pause: boolean; clears: number }
 type Live = { props: SnowProps; snow: Snow }
 
 const STEP = 100

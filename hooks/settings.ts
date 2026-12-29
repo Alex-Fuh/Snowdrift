@@ -54,13 +54,13 @@ export function restore(stored: unknown): SnowSettings {
   return settings
 }
 
-export type Outcome = {
+type Outcome = {
   settings?: SnowSettings
   action?: 'clear' | 'settings'
   text: string
 }
 
-export const HELP = [
+const HELP = [
   '/snow                      turn the snow on or off (also: on, off)',
   '/snow light|normal|heavy|blizzard',
   '/snow more|less            change the amount one step',
@@ -77,7 +77,7 @@ export const HELP = [
 
 const show = (value: number | boolean) => (typeof value === 'number' ? String(value) : value ? 'on' : 'off')
 
-export const describe = (settings: SnowSettings) =>
+const describe = (settings: SnowSettings) =>
   Object.entries(settings)
     .map(([name, value]) => `${name === 'on' ? 'snow' : name}: ${show(value)}`)
     .join('\n')

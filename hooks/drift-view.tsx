@@ -4,7 +4,7 @@ import { clearDrift, createDrift, grab, isResting, release, stepDrift } from './
 import type { Ball, Drift } from './drift'
 import type { Weather } from './sim'
 
-export type DriftProps = { weather: Weather; interaction: boolean; pause: boolean; clears: number }
+type DriftProps = { weather: Weather; interaction: boolean; pause: boolean; clears: number }
 type Ground = { x: number; y: number; columns: number }
 type Live = { props: DriftProps; ground?: Ground; drift?: Drift; ticks: number }
 type Fill = { x: number; y: number; wide: number; high: number; color: string; isRound?: boolean }
@@ -16,6 +16,9 @@ const REST = 30
 const CELL = { wide: 7.8, high: 20 }
 const SNOW = '#ebf2f9'
 const SHADE = '#b9c8d8'
+const DARK = '#23262b'
+const SCARF = '#c7403a'
+const NOSE = '#e08033'
 // How far up each layer of shade reaches, and its color, darker further down.
 const LAYERS = [[0.85, '#d6e2ee'], [0.66, '#c6d5e6'], [0.46, '#bacbdf'], [0.26, '#b0c4da']] as const
 // Edges land on whole pixels, so neighbors overlap by this much, or the snow behind shines through as a line.
@@ -24,15 +27,13 @@ const GLITTER = '#ffffffd0'
 const GLITTERS = 26
 // A drawing past 100000 characters is refused, so the finer parts give way to many large balls.
 const MOST_CHARACTERS = 92_000
-const charactersOf = (fills: readonly Fill[]) => fills.reduce((sum, fill) => sum + (fill.isRound ? 205 : 150), 0)
-const DARK = '#23262b'
-const SCARF = '#c7403a'
-const NOSE = '#e08033'
 const CORNER = 10
 const SPECKS = [0.4, 2.1, 3.3, 5.2]
 
+const charactersOf = (fills: readonly Fill[]) => fills.reduce((sum, fill) => sum + (fill.isRound ? 205 : 150), 0)
+
 /** The top edge of what stands on the prompt box, or of the box itself. */
-export function groundOf(beneath: readonly Beneath[], columns: number): Ground | undefined {
+function groundOf(beneath: readonly Beneath[], columns: number): Ground | undefined {
   // The region ends just past the box's right edge, and what it has outside the chat starts at its top.
   const solid = beneath
     .filter(one => one.kind === 'interface' && one.y > 0.05 && one.x + one.columns > columns - 3)
@@ -115,9 +116,11 @@ function inside(deep: readonly number[], wide: number): Fill[][] {
     for (let i = 0; i < count; i++) {
       // Steps of two points, as each step is a box more to draw.
       const high = Math.round((depthAt(deep, (i + 0.5) / count) * share - 3) / 2) * 2
+      const x = (i / count) * wide
+      const end = Math.min(x + wide / count + OVERLAP, wide)
       const last = layer.at(-1)
-      if (last?.high === high) last.wide = ((i + 1) / count) * wide - last.x + (i < count - 1 ? OVERLAP : 0)
-      else layer.push({ x: (i / count) * wide, y: high, wide: wide / count + (i < count - 1 ? OVERLAP : 0), high, color })
+      if (last?.high === high) last.wide = end - last.x
+      else layer.push({ x, y: high, wide: end - x, high, color })
     }
     return layer.filter(fill => fill.high > 0)
   })
