@@ -9,6 +9,7 @@ const STRIP_ROWS = 3
 
 const settings = atom({ plugin: 'snowdrift', key: 'settings' } as const, DEFAULTS, { shape: 'settings-2' })
 const clears = atom({ plugin: 'snowdrift', key: 'clears' } as const, 0)
+const hasBand = atom({ plugin: 'snowdrift', key: 'hasBand' } as const, false)
 // The stock page color in each mode, so no scene shows. shortcut: assumes the stock theme, read the page color if the API ever tells it.
 const PAGE =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="xMidYMid slice"><style>rect{fill:#f9f9f7}@media (prefers-color-scheme:dark){rect{fill:#181817}}</style><rect width="16" height="10"/></svg>'
@@ -17,7 +18,8 @@ const weatherOf = ({ amount, speed, wind, size, settle }: SnowSettings) => ({ am
 
 async function applyLook($: EngineInterface, next: SnowSettings) {
   try {
-    await (next.on ? $.theme.set({ backdrop: { scene: 'snow', glass: false } }) : $.theme.clear())
+    // Clear glass: with none, the app paints a solid strip around the prompt box, over the snow.
+    await (next.on ? $.theme.set({ backdrop: { scene: 'snow', glass: { blur: 0, opacity: 0 } } }) : $.theme.clear())
   } catch (error) {
     $.ui.log(`snowdrift: the theme was refused: ${String(error)}`)
   }
@@ -42,7 +44,8 @@ async function command($: EngineInterface, args: Args) {
   if (next) {
     await $.store.set('snow', next)
     await update($, settings, () => next)
-    if (now.on !== next.on) await applyLook($, next)
+    // An explicit `on` draws again, for a session the mod joined late.
+    if (now.on !== next.on || args === 'on') await applyLook($, next)
   }
   if (outcome.action === 'clear') await update($, clears, n => n + 1)
   if (outcome.action === 'settings') await $.ui.open({ id: PANEL, title: 'Snow settings', focus: true, rows: 18 })
@@ -58,6 +61,9 @@ function change($: EngineInterface, args: Args) {
   return mine
 }
 
+// Seen while drawing, where state cannot be written: the timer below passes it on.
+let isBandShown = false
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -69,6 +75,9 @@ export const register: Register = on => {
     await update($, settings, () => stored)
     // Off sets nothing: clearing here would take another mod's theme away.
     if (stored.on) await applyLook($, stored)
+    $.clock.every(1000, async () => {
+      if ((await read($, hasBand)) !== isBandShown) await update($, hasBand, () => isBandShown)
+    })
     return next(e)
   })
 
@@ -78,7 +87,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'snow' }, async ($, e) => ({
-    text: await change($, e.args),
+    text: await change($, e.args.trim().toLowerCase()),
     isTextDisplayOnly: true,
   }))
 
@@ -98,11 +107,18 @@ export const register: Register = on => {
           settle: Number(now.settle),
           interaction: Number(now.interaction),
           clears: (await read($, clears)) % 2,
+          band: Number(await read($, hasBand)),
         }}
       >
         <Svg source={PAGE} alt="Falling snow" />
       </Shader>
     )
+  })
+
+  // Another mod's band stands on the prompt box, so the snow has to lie on top of it.
+  on('ui.render', { component: 'AbovePromptList' }, ($, e, next) => {
+    if (e.surface === 'desktop') isBandShown = e.props.rows.length > 0 && !e.props.isCollapsed
+    return next(e)
   })
 
   on('ui.render', { component: 'Underlay' }, async ($, e, next) => {

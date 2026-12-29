@@ -13,6 +13,7 @@ declare module 'claude-code' {
     snowdrift: {
       settings: Shaped<SnowSettings>
       clears: number
+      hasBand: boolean
     }
   }
 }

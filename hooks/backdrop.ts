@@ -12,22 +12,25 @@ const set = values({
   settle: [0, 1],
   interaction: [0, 1],
   clears: [0, 1],
+  band: [0, 1],
 })
 
 const COLUMNS = 512
 const FLAKES = 420
 const BALLS = 8
 const DEPTH = 15
+// shortcut: a band of one row, its gap included; measure it once shaders are told where the band is.
+const BAND = 56
 const SCRAPED = 1.2
 const NEW_BALL = 4
 const LARGEST = 34
 
 const hash = (x: number, y: number) => fract(sin(x * 127.1 + y * 311.7) * 43758.5453)
 
-// The snow lies on the prompt box, between these edges.
+// The snow lies on the prompt box, or on the band above it, between these edges.
 const left = () => composer.x * size.x + 1
 const right = () => composer.z * size.x - 1
-const top = () => composer.w * size.y
+const top = () => composer.w * size.y + BAND * set.band
 
 const cell = (index: number, row: number) => balls.at(vec2(index, row))
 

@@ -1,5 +1,5 @@
 import type { On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 import { DEFAULTS } from '../hooks/settings'
 
@@ -28,7 +28,7 @@ function engine(on: On, stored?: Record<string, unknown>) {
     return { value: { isDrawn: false, reason: 'cleared' } }
   })
   on('ui.open', () => ({ value: { isPlaced: true, requestId: 'pane' } }))
-  return { themes, kept }
+  return { themes, kept, clock: mock.clock(on) }
 }
 
 const snow = (args: string) =>
@@ -51,9 +51,30 @@ test('/snow drives the backdrop, and its settings are stored', async ($, on) => 
   await $.command.run(snow('clear'))
   expect(await clears()).not.toBe(before)
 
+  expect(themes[0]).toMatchObject({ backdrop: { glass: { blur: 0, opacity: 0 } } })
+  await $.command.run(snow('on'))
+  expect(themes).toHaveLength(2)
+
   await $.command.run(snow('off'))
   expect(themes.at(-1)).toBe('clear')
   expect(await ui.find({ type: 'Shader' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the snow moves up onto a band another mod draws', async ($, on) => {
+  const { clock } = engine(on)
+  await $.session.start(START)
+  const ui = await $.ui.mount({ plugin: 'snowdrift', surface: 'desktop', component: 'Backdrop', requestId: 'theme', props: BACKDROP })
+  const lift = async () => ((await ui.find({ type: 'Shader' }))?.props as { values: { band: number } }).values.band
+  expect(await lift()).toBe(0)
+  const rows = [{ plugin: 'other', tree: { type: 'Text' as const, props: {}, children: ['a band'] } }]
+  const list = await $.ui.mount({
+    plugin: 'snowdrift', surface: 'desktop', component: 'AbovePromptList',
+    props: { rows, hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 60, scroll: VIEW, view: {} },
+  })
+  await clock.advance(1500)
+  expect(await lift()).toBe(1)
+  await list.unmount()
   await ui.unmount()
 })
 
