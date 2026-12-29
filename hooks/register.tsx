@@ -39,13 +39,15 @@ type Args = string | ((now: SnowSettings) => string)
 
 async function command($: EngineInterface, args: Args) {
   const now = await sync($)
-  const outcome = run(now, typeof args === 'string' ? args : args(now))
+  const text = typeof args === 'string' ? args : args(now)
+  const outcome = run(now, text)
   const next = outcome.settings
   if (next) {
     await $.store.set('snow', next)
     await update($, settings, () => next)
-    // An explicit `on` draws again, for a session the mod joined late.
-    if (now.on !== next.on || args === 'on') await applyLook($, next)
+    // Whatever turns the snow on draws it again, for a session the mod joined late.
+    const turnsOn = next.on && run({ ...now, on: false }, text).settings?.on
+    if (now.on !== next.on || turnsOn) await applyLook($, next)
   }
   if (outcome.action === 'clear') await update($, clears, n => n + 1)
   if (outcome.action === 'settings') await $.ui.open({ id: PANEL, title: 'Snow settings', focus: true, rows: 18 })
@@ -87,7 +89,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'snow' }, async ($, e) => ({
-    text: await change($, e.args.trim().toLowerCase()),
+    text: await change($, e.args),
     isTextDisplayOnly: true,
   }))
 
