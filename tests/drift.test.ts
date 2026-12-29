@@ -23,9 +23,9 @@ const roll = (drift: Drift, from: number, to: number, seconds: number) => {
 
 test('a ball grows alike at every speed and clears the snow behind it', () => {
   const sizes = [0.3, 1, 4].map(seconds => {
-    const drift = createDrift(WIDE, 0.8)
+    const drift = createDrift(WIDE, 0.8, 50, 5)
     const ball = roll(drift, 100, 400, seconds)
-    expect(drift.deep[80] ?? 9).toBeLessThan(2)
+    expect(drift.deep[80] ?? 9).toBeLessThan(4)
     return ball?.r ?? 0
   })
   expect(Math.min(...sizes)).toBeGreaterThan(12)
@@ -33,7 +33,7 @@ test('a ball grows alike at every speed and clears the snow behind it', () => {
 })
 
 test('two balls stack, a third makes the snowman taller, and it stays', () => {
-  const drift = createDrift(WIDE, 0.9)
+  const drift = createDrift(WIDE, 0.9, 50)
   const low = roll(drift, 60, 400, 1)
   release(drift)
   run(drift, 1)
@@ -52,7 +52,7 @@ test('two balls stack, a third makes the snowman taller, and it stays', () => {
 })
 
 test('the smallest loose ball makes room when all are taken, and snow melts when it may not settle', () => {
-  const drift = createDrift(WIDE, 0.9)
+  const drift = createDrift(WIDE, 0.9, 50)
   for (let i = 0; i < 10; i++) {
     drift.deep.fill(10)
     roll(drift, 30 + i * 70, 60 + i * 70, 0.3)
@@ -66,7 +66,7 @@ test('the smallest loose ball makes room when all are taken, and snow melts when
 })
 
 const snowman = (r = 16) => {
-  const drift = createDrift(WIDE, 0)
+  const drift = createDrift(WIDE, 0, 50)
   const ball = (r: number, y: number, on: Ball['on']): Ball => ({ x: 400, y, vx: 0, vy: 0, r, spin: 0, on, loose: 0 })
   const low = ball(18, 19.2, 'box')
   const high = ball(14, 19.2 + 18 * 0.72 + 14, low)
@@ -102,7 +102,7 @@ test('a slow push moves a snowman along, a fast one knocks it over', () => {
 })
 
 test('pushed balls never lie in each other, a whole row of them included', () => {
-  const drift = createDrift(WIDE, 0)
+  const drift = createDrift(WIDE, 0, 50)
   for (const x of [200, 300, 340, 380]) {
     drift.balls.push({ x, y: 17, vx: 0, vy: 0, r: x === 340 ? 10 : 16, spin: 0, on: 'box', loose: 0 })
   }
@@ -114,4 +114,25 @@ test('pushed balls never lie in each other, a whole row of them included', () =>
   drift.balls.forEach((a, i) => drift.balls.slice(i + 1).forEach(b => {
     expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r - 1)
   }))
+})
+
+test('the snow grows into high, uneven hills with no steep walls, and never ends up level', () => {
+  const drift = createDrift(WIDE, 0, 50, 5)
+  for (const minutes of [5, 5]) {
+    for (let i = 0; i < minutes * 125; i++) stepDrift(drift, DEFAULTS, WIDE, 0.48)
+    expect(Math.max(...drift.deep)).toBeGreaterThan(35)
+    expect(Math.max(...drift.deep)).toBeLessThan(66)
+    expect(Math.max(...drift.deep) - Math.min(...drift.deep.slice(40, -40))).toBeGreaterThan(8)
+    drift.deep.slice(1).forEach((depth, i) => {
+      expect(Math.abs(depth - (drift.deep[i] ?? 0))).toBeLessThan(4)
+    })
+  }
+})
+
+test('the height setting changes how high the hills get, also for snow that already lies', () => {
+  const drift = createDrift(WIDE, 1, 100, 5)
+  const highest = () => Math.max(...drift.deep)
+  expect(highest()).toBeGreaterThan(70)
+  for (let i = 0; i < 1000; i++) stepDrift(drift, { ...DEFAULTS, height: 0 }, WIDE, 0.48)
+  expect(highest()).toBeLessThan(17)
 })
