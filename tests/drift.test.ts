@@ -144,6 +144,47 @@ test('a ball dragged slowly along the top of a high hill keeps rolling', () => {
   }
 })
 
+test('a ball started high in the snow can be set on another one in the same drag', () => {
+  const drift = createDrift(WIDE, 1, 100, 5)
+  const low: Ball = { x: 300, y: 21, vx: 0, vy: 0, r: 20, spin: 0, on: 'box', loose: 0 }
+  drift.balls.push(low)
+  run(drift, 1)
+  const start = drift.deep.findIndex((depth, i) => i > 130 && depth > 50) * (WIDE / drift.deep.length)
+  expect(start).toBeGreaterThan(390)
+  grab(drift, start, 50, WIDE)
+  for (const [x, y] of [[start - 60, 50], [360, 65], [300, 65]] as const) {
+    const from = drift.hand
+    for (let i = 1; i <= 40; i++) {
+      drift.hand = { x: from.x + ((x - from.x) * i) / 40, y: from.y + ((y - from.y) * i) / 40 }
+      stepDrift(drift, DEFAULTS, WIDE, STEP)
+    }
+  }
+  run(drift, 0.3)
+  release(drift)
+  run(drift, 2)
+  expect(Math.abs(low.x - 300)).toBeLessThan(1)
+  expect(drift.balls.some(ball => ball.on === low)).toBe(true)
+})
+
+test('a ball pushes small balls and snowmen away with the hand held higher too', () => {
+  for (const isSmall of [true, false]) {
+    const drift = createDrift(WIDE, 0, 50)
+    const r = isSmall ? 8 : 16
+    const low: Ball = { x: 400, y: r + 1.2, vx: 0, vy: 0, r, spin: 0, on: 'box', loose: 0 }
+    const high: Ball = { ...low, y: 40.7, r: 12, on: low }
+    const ball: Ball = { ...low, x: 300, y: 15.2, r: 14 }
+    drift.balls.push(low, ball, ...(isSmall ? [] : [high]))
+    grab(drift, 300, 15.2, WIDE)
+    for (let i = 1; i <= 250; i++) {
+      drift.hand = { x: 300 + (160 * i) / 250, y: 35 }
+      stepDrift(drift, DEFAULTS, WIDE, STEP)
+      expect(ball.y).toBeLessThan(ball.r + 3)
+    }
+    expect(low.x).toBeGreaterThan(425)
+    expect(isSmall || high.on === low).toBe(true)
+  }
+})
+
 test('the height setting changes how high the hills get, also for snow that already lies', () => {
   const drift = createDrift(WIDE, 1, 100, 5)
   const highest = () => Math.max(...drift.deep)
