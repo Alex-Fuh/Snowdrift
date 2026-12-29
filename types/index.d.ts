@@ -18,8 +18,12 @@ export type SnowSettings = {
 export type HighBall = {
   /** Its radius in points: above zero in the hand, below zero in flight, zero for none. */
   ball: number
-  /** How far above the prompt box the drift ends, in points. */
-  roof: number
+  /** How many rows above the prompt box it was let go. */
+  rows: number
+  /** How many rows above the prompt box the drift ends. */
+  edge: number
+  /** How many columns the prompt box is wide. */
+  columns: number
 }
 
 declare module 'claude-code' {

@@ -11,7 +11,7 @@ const DRIFT_ROWS = 40
 const settings = atom({ plugin: 'snowdrift', key: 'settings' } as const, DEFAULTS, { shape: 'settings-5' })
 const clears = atom({ plugin: 'snowdrift', key: 'clears' } as const, 0)
 const nudge = atom({ plugin: 'snowdrift', key: 'nudge' } as const, false)
-const high = atom({ plugin: 'snowdrift', key: 'high' } as const, { ball: 0, roof: 280 })
+const high = atom({ plugin: 'snowdrift', key: 'high' } as const, { ball: 0, rows: 0, edge: 14, columns: 98.5 })
 // The stock page color in each mode, so no scene shows. shortcut: assumes the stock theme, read the page color if the API ever tells it.
 const PAGE =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="xMidYMid slice"><style>rect{fill:#f9f9f7}@media (prefers-color-scheme:dark){rect{fill:#181817}}</style><rect width="16" height="10"/></svg>'
@@ -182,8 +182,7 @@ export const register: Register = on => {
   // A ball was taken, thrown or came back down.
   on('ui.message', { component: 'BesidePrompt' }, async ($, e, next) => {
     if (e.element !== 'drift') return next(e)
-    const { ball, roof } = e.data as HighBall
-    await update($, high, () => ({ ball, roof }))
+    await update($, high, () => e.data as HighBall)
     return {}
   })
 

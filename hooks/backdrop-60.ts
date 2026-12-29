@@ -2,9 +2,9 @@ import {
   abs, buffer, clamp, composer, cos, dt, exp, first, floor, fract, length, max, mix, picture, pointers, px, scene, shader, shapes,
   sin, size, smoothstep, step, values, vec2, vec3, vec4,
 } from 'claude-code/shader'
-import type { Buffer } from 'claude-code/shader'
+import type { Buffer, Pointer } from 'claude-code/shader'
 
-const set = values({ amount: [0, 1], speed: [0, 1], wind: [-1, 1], size: [0, 1], ball: [-34, 34], roof: [0, 1024] })
+const set = values({ amount: [0, 1], speed: [0, 1], wind: [-1, 1], size: [0, 1], ball: [-34, 34], rows: [0, 64], edge: [0, 64], columns: [0, 512] })
 
 const FLAKES = 420
 
@@ -51,26 +51,52 @@ const flakes = shapes(
   },
 )
 
-// The drift can not draw a ball higher than `roof` points above the prompt box, so from there on it is drawn here.
+// The app shows the drift only up to `edge` rows above the prompt box, so from there on the ball is drawn here.
 // `ball` is its radius: above zero while the hand holds it, below zero once it flies, zero without one.
+// `rows` is how many rows above the prompt box it was let go, `columns` how many the box is wide.
 // The app eases every value to its goal over 0.3 seconds, so this works out the goal, or a thrown ball would first shrink.
 const past: Buffer = buffer({ size: [1, 1], float: 32, filter: 'nearest' }, () => {
-  const was = first ? set.ball : past.at(vec2(0, 0)).x
-  const goal = was + (set.ball - was) / (1 - exp(-max(dt, 0.001) / 0.3))
-  return vec4(set.ball, clamp(goal, -34, 34), 0, 0)
+  const was = past.at(vec2(0, 0))
+  const now = vec2(set.ball, set.rows)
+  const old = first ? now : vec2(was.x, was.y)
+  return vec4(now, clamp(old + (now - old) / (1 - exp(-max(dt, 0.001) / 0.3)), -64, 64))
 })
-const radius = () => past.at(vec2(0, 0)).y
+// In the hand, and in the first frame after, when the pointer still tells where it was let go.
+const isHeld = (one: Pointer) => one.down > 0.5 && one.gone <= dt + 0.001 && radius() > -0.5
+const radius = () => past.at(vec2(0, 0)).z
+const box = () => composer.w * size.y
+
+// How high one row is differs with the font, and only the pointer tells: the drift knows it in rows, the backdrop in points.
+// Holds where the ball was let go, and the height of a row, zero until a first ball was.
+const ruler: Buffer = buffer({ size: [1, 1], float: 32, filter: 'nearest' }, () => {
+  const was = first ? vec4(0) : ruler.at(vec2(0, 0))
+  let hand = was.x
+  for (const one of pointers) if (isHeld(one)) hand = one.at.y
+  const rows = past.at(vec2(0, 0)).w
+  const row = radius() < -0.5 && rows > 2 ? clamp((hand - box()) / max(rows, 1), 12, 28) : was.y
+  return vec4(hand, row, 0, 0)
+})
+// The size of a point of the drift, whose cells are 7.8 by 20.
+const scale = () => {
+  const row = ruler.at(vec2(0, 0)).y
+  const column = ((composer.z - composer.x) * size.x) / max(set.columns, 1)
+  // Until the first throw, a guess from the two sizes seen so far: 7.2 by 16 and 7.8 by 20.
+  return vec2(column / 7.8, (row > 0 ? row : column < 7.5 ? 16 : 20) / 20)
+}
 
 // Where the ball is and how fast, in points. It follows the hand and flies on like a ball of drift.ts.
 const flight: Buffer = buffer({ size: [1, 1], float: 32, filter: 'nearest' }, () => {
   const was = flight.at(vec2(0, 0))
   const pace = clamp(dt, 0.001, 0.1)
+  const pull = 1500 * scale().y
   // drift.ts falls in steps of 0.016 seconds, which is a little faster than a smooth fall.
-  let next = vec4(was.xy + was.zw * pace - vec2(0, 750 * pace * (pace + 0.016)), was.z, was.w - 1500 * pace)
+  let next = vec4(was.xy + was.zw * pace - vec2(0, (pull / 2) * pace * (pace + 0.016)), was.z, was.w - pull * pace)
   for (const one of pointers) {
-    if (one.down > 0.5 && one.gone === 0 && radius() > -0.5) {
-      const speed = clamp((one.at - was.xy) / pace, -1700, 1700)
-      next = vec4(one.at, one.age === 0 ? vec2(0) : mix(was.zw, speed, 1 - exp(-pace / 0.031)))
+    if (isHeld(one)) {
+      const speed = clamp((one.at - was.xy) / pace, -1700 * scale(), 1700 * scale())
+      // Let go within a frame, it moved for less than that frame, so its speed is the one before.
+      const share = one.gone > 0 ? 0 : 1 - exp(-pace / 0.031)
+      next = vec4(one.at, one.age === 0 ? vec2(0) : mix(was.zw, speed, share))
     }
   }
   return first ? vec4(0) : next
@@ -82,7 +108,7 @@ const ball = shapes(
     const r = abs(radius())
     const from = vec2((corner % 2) * 2 - 1, floor(corner / 2) * 2 - 1) * (r + 1)
     return {
-      at: ((flight.at(vec2(0, 0)).xy + from) / size) * 2 - 1,
+      at: ((flight.at(vec2(0, 0)).xy + from * scale()) / size) * 2 - 1,
       a: vec4(from, r, flight.at(vec2(0, 0)).x / max(r, 1)),
       hide: r < 1,
     }
@@ -95,10 +121,12 @@ const ball = shapes(
     for (const at of [0.4, 2.1, 3.3, 5.2]) shade = max(shade, inside(sin(at + turn) * 0.55, cos(at + turn) * 0.55, 0.1))
     const snow = inside(-0.1, 0.1, 0.84) * (1 - shade)
     const color = mix(vec3(0.725, 0.784, 0.847), vec3(0.922, 0.949, 0.976), snow)
-    const alpha = inside(0, 0, 1) * step(composer.w * size.y + set.roof, p.point.y)
+    // The two may overlap a little, but must not leave a gap.
+    const row = ruler.at(vec2(0, 0)).y
+    const alpha = inside(0, 0, 1) * step(box() + set.edge * (row > 0 ? row * 0.96 : 14), p.point.y)
     return vec4(color * alpha, alpha)
   },
 )
 
 // A copy of backdrop.ts, all but this number.
-export default shader({ fps: 60, passes: [fall, past, flight, clear, flakes, ball] })
+export default shader({ fps: 60, passes: [fall, past, ruler, flight, clear, flakes, ball] })

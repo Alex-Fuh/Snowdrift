@@ -8,7 +8,7 @@ import type { HighBall } from '../types'
 /** `columns` is where the prompt box ends, the region goes on to the right of it. */
 type DriftProps = { weather: Weather; interaction: boolean; pause: boolean; clears: number; columns: number }
 type Ground = { x: number; y: number; columns: number }
-type Live = { props: DriftProps; ground?: Ground; edge: number; roof: number; drift?: Drift; ticks: number; thrown?: Ball; told: HighBall }
+type Live = { props: DriftProps; ground?: Ground; box?: Ground; edge: number; drift?: Drift; ticks: number; thrown?: Ball; told?: HighBall }
 type Fill = { x: number; y: number; wide: number; high: number; color: string; isRound?: boolean }
 
 const STEP = 16
@@ -56,8 +56,8 @@ const edgeOf = (beneath: readonly Beneath[], box: Ground) =>
 
 /** Tells the backdrop about the ball it draws above the roof: when it is taken, lifted, let go and back down. */
 function tell(live: Live, post: (data: HighBall) => void) {
-  const { drift, ground, told, thrown, roof } = live
-  if (!drift || !ground) return
+  const { drift, ground, box, told, thrown } = live
+  if (!drift || !ground || !box) return
   // The ball is measured from what stands on the prompt box.
   const isBack = thrown && thrown.vy <= 0 && ground.y - (thrown.y + thrown.r) / CELL.high > live.edge
   const { held } = drift
@@ -66,12 +66,13 @@ function tell(live: Live, post: (data: HighBall) => void) {
     live.thrown = held
     // It grows while it rolls. Only once it is lifted is its size settled.
     const isLifted = held.y > held.r + 8
-    ball = isLifted || told.ball <= 0 ? held.r : told.ball
+    ball = isLifted || !told || told.ball <= 0 ? held.r : told.ball
   } else if (thrown && drift.balls.includes(thrown) && !thrown.on && !isBack) {
     ball = -thrown.r
   }
-  if (ball === told.ball) return
-  live.told = { ball, roof }
+  if (ball === told?.ball) return
+  const rows = ball < 0 ? box.y - ground.y + drift.hand.y / CELL.high : 0
+  live.told = { ball, rows: Math.max(rows, 0), edge: box.y - live.edge, columns: box.columns }
   post(live.told)
 }
 
@@ -167,15 +168,13 @@ function inside(deep: readonly number[], wide: number): Fill[][] {
 /** The snow on the prompt box, or on the band above it, and the balls rolled from it. */
 const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => {
   const { Box } = surface.elements
-  const live = surface.state?.live ?? { props, edge: 0, roof: 0, ticks: 0, told: { ball: 0, roof: 0 } }
+  const live = surface.state?.live ?? { props, edge: 0, ticks: 0 }
   if (live.drift && live.props.clears !== props.clears) clearDrift(live.drift)
   live.props = props
   const under = groundOf(surface.beneath, props.columns)
   live.ground = under?.ground
-  if (under) {
-    live.edge = edgeOf(surface.beneath, under.box)
-    live.roof = Math.round((under.box.y - live.edge) * CELL.high)
-  }
+  live.box = under?.box
+  if (under) live.edge = edgeOf(surface.beneath, under.box)
   const { ground } = live
   if (ground) live.drift ??= createDrift(ground.columns * CELL.wide, props.weather.settle ? 0.6 : 0, props.weather.height)
 
