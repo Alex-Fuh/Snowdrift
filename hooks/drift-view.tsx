@@ -71,8 +71,7 @@ function tell(live: Live, post: (data: HighBall) => void) {
     ball = -thrown.r
   }
   if (ball === told?.ball) return
-  const rows = ball < 0 ? box.y - ground.y + drift.hand.y / CELL.high : 0
-  live.told = { ball, rows: Math.max(rows, 0), edge: box.y - live.edge, columns: box.columns }
+  live.told = { ball, edge: box.y - live.edge, columns: box.columns }
   post(live.told)
 }
 
