@@ -8,7 +8,7 @@ const PANEL = 'snow-settings'
 const STRIP_ROWS = 3
 const DRIFT_ROWS = 40
 
-const settings = atom({ plugin: 'snowdrift', key: 'settings' } as const, DEFAULTS, { shape: 'settings-4' })
+const settings = atom({ plugin: 'snowdrift', key: 'settings' } as const, DEFAULTS, { shape: 'settings-5' })
 const clears = atom({ plugin: 'snowdrift', key: 'clears' } as const, 0)
 const nudge = atom({ plugin: 'snowdrift', key: 'nudge' } as const, false)
 // The stock page color in each mode, so no scene shows. shortcut: assumes the stock theme, read the page color if the API ever tells it.
@@ -104,20 +104,17 @@ export const register: Register = on => {
     const now = await read($, settings)
     if (!now.on) return next(e)
     const { Shader, Svg } = $.ui.resolve(e)
-    return (
-      <Shader
-        module="./backdrop.ts"
-        values={{
-          // Too small a change to see, or for the shader to notice.
-          amount: now.amount / 100 - ((await read($, nudge)) ? 0.00001 : 0),
-          speed: now.speed / 100,
-          wind: now.wind / 100,
-          size: now.size / 100,
-        }}
-      >
-        <Svg source={PAGE} alt="Falling snow" />
-      </Shader>
-    )
+    const values = {
+      // Too small a change to see, or for the shader to notice.
+      amount: now.amount / 100 - ((await read($, nudge)) ? 0.00001 : 0),
+      speed: now.speed / 100,
+      wind: now.wind / 100,
+      size: now.size / 100,
+    }
+    const page = <Svg source={PAGE} alt="Falling snow" />
+    // The app reads the file name off the source, so each needs an element of its own.
+    if (now.fps === 60) return <Shader module="./backdrop-60.ts" values={values}>{page}</Shader>
+    return <Shader module="./backdrop.ts" values={values}>{page}</Shader>
   })
 
   // The lying snow floats in front: the app blurs whatever a backdrop shows around the prompt box.
@@ -204,6 +201,7 @@ export const register: Register = on => {
         ))}
         <Box gap={1} flexWrap="wrap">
           {SWITCHES.map(name => button(name, `${name === 'pause' ? 'pause without focus' : name}: ${now[name] ? 'on' : 'off'}`))}
+          {button(`fps ${now.fps === 60 ? 30 : 60}`, `fps: ${now.fps}`)}
         </Box>
         <Box gap={1} flexWrap="wrap">
           {button('clear', 'Clear snow')}

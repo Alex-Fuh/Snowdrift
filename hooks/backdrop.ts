@@ -51,4 +51,5 @@ const flakes = shapes(
   },
 )
 
-export default shader({ fps: 60, passes: [fall, clear, flakes] })
+// shortcut: backdrop-60.ts is this file at 60 frames a second, change both; share the code once a shader may import another file.
+export default shader({ fps: 30, passes: [fall, clear, flakes] })
