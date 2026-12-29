@@ -6,6 +6,7 @@ export const DEFAULTS: SnowSettings = {
   speed: 45,
   wind: 15,
   size: 50,
+  height: 50,
   settle: true,
   interaction: true,
   pause: false,
@@ -23,6 +24,7 @@ export const RANGES = {
   speed: [0, 100],
   wind: [-100, 100],
   size: [0, 100],
+  height: [0, 100],
 } as const
 
 export const SWITCHES = ['settle', 'interaction', 'pause'] as const
@@ -67,6 +69,7 @@ export const HELP = [
   '/snow defaults             restore the default settings',
   '/snow status               show the current settings',
   '/snow amount|speed|size 0-100',
+  '/snow height 0-100         how high the settled snow gets',
   '/snow wind -100-100        negative blows left',
   '/snow settle|interaction on|off',
   '/snow pause on|off         stop while another window is in use',

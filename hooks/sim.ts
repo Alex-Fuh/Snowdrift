@@ -1,6 +1,6 @@
 import type { SnowSettings } from '../types'
 
-export type Weather = Pick<SnowSettings, 'amount' | 'speed' | 'wind' | 'size' | 'settle'>
+export type Weather = Pick<SnowSettings, 'amount' | 'speed' | 'wind' | 'size' | 'settle' | 'height'>
 export type Flake = { x: number; y: number; depth: number; phase: number; pace: number }
 export type Snow = { width: number; height: number; limit: number; pile: number[]; flakes: Flake[] }
 

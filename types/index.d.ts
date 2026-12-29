@@ -4,6 +4,8 @@ export type SnowSettings = {
   speed: number
   wind: number
   size: number
+  /** How high the settled snow gets. */
+  height: number
   settle: boolean
   interaction: boolean
   /** Hold still while another window has the focus. */

@@ -18,7 +18,6 @@ export type Drift = { deep: number[]; hills: number; balls: Ball[]; held: Ball |
 
 const COLUMNS = 256
 const LOWEST = 9
-const HIGHEST = 48
 // Steeper than this, in points up for each point across, the snow slides.
 const STEEPEST = 0.8
 const SCRAPED = 1.2
@@ -35,14 +34,14 @@ const BOUNCE = 1.3
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high)
 
-/** How deep the snow gets at a place. The hills wander with time, so it never ends up level. */
-const limitAt = (x: number, hills: number) => {
+/** How deep the snow gets at a place, for a `height` from 0 to 100: 65 points on the highest hills at 50. The hills wander with time, so it never ends up level. */
+const limitAt = (x: number, hills: number, height: number) => {
   const wave = Math.sin(x / 83 + hills) + 0.7 * Math.sin(x / 37 - hills * 1.7) + 0.8 * Math.sin(x / 190 + hills * 0.6)
-  return LOWEST + (HIGHEST - LOWEST) * (0.5 + wave / 5) ** 1.6
+  return LOWEST + (6 + height) * (0.5 + wave / 5) ** 1.6
 }
 
-export const createDrift = (wide: number, share: number, hills = Math.random() * 1000): Drift => ({
-  deep: Array.from({ length: COLUMNS }, (_, i) => limitAt(((i + 0.5) / COLUMNS) * wide, hills) * share),
+export const createDrift = (wide: number, share: number, height: number, hills = Math.random() * 1000): Drift => ({
+  deep: Array.from({ length: COLUMNS }, (_, i) => limitAt(((i + 0.5) / COLUMNS) * wide, hills, height) * share),
   hills,
   balls: [],
   held: null,
@@ -106,7 +105,7 @@ function carry(drift: Drift, ball: Ball, wide: number, dt: number) {
       taken += (depth - SCRAPED) * (wide / COLUMNS)
       deep[i] = SCRAPED
     })
-    ball.r = Math.min(Math.sqrt(ball.r ** 2 + taken / 14), LARGEST)
+    ball.r = Math.min(Math.sqrt(ball.r ** 2 + taken / 18), LARGEST)
     ball.y = SCRAPED + ball.r
     // The hand may be lower than the middle of the ball, which is no speed.
     drift.vy = 0
@@ -224,7 +223,7 @@ export function stepDrift(drift: Drift, weather: Weather, wide: number, dt: numb
   old.forEach((depth, i) => {
     const beside = ((old[i - 1] ?? depth) + (old[i + 1] ?? depth)) / 2
     const next = weather.settle
-      ? depth + gain * (0.4 + 1.2 * Math.random()) * (1 - depth / limitAt(((i + 0.5) / COLUMNS) * wide, drift.hills))
+      ? depth + gain * (0.4 + 1.2 * Math.random()) * (1 - depth / limitAt(((i + 0.5) / COLUMNS) * wide, drift.hills, weather.height))
       : depth * Math.exp(-dt)
     deep[i] = Math.max(next + (beside - depth) * even, 0)
   })

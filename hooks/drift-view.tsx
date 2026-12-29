@@ -14,11 +14,15 @@ const STEP = 16
 const REST = 30
 // One cell in points. shortcut: the app's default code font; with another size balls turn out up to 3% oval.
 const CELL = { wide: 7.8, high: 20 }
-const SNOW = '#e1eaf3'
+const SNOW = '#ebf2f9'
 const SHADE = '#b9c8d8'
-const DEEP = '#d2deea'
-// A drawing past 100000 characters is refused, so the shade inside the snow gives way to many large balls.
-const MOST_FILLS = 480
+// Laid over the snow once for each layer it lies under, so it gets darker further down.
+const DEEP = '#8fabc93a'
+const GLITTER = '#ffffffd0'
+const GLITTERS = 26
+// A drawing past 100000 characters is refused, so the finer parts give way to many large balls.
+const MOST_CHARACTERS = 92_000
+const charactersOf = (fills: readonly Fill[]) => fills.reduce((sum, fill) => sum + (fill.isRound ? 205 : 150), 0)
 const DARK = '#23262b'
 const SCARF = '#c7403a'
 const NOSE = '#e08033'
@@ -40,8 +44,8 @@ export function groundOf(beneath: readonly Beneath[], columns: number): Ground |
   }, box)
 }
 
-const dot = (x: number, y: number, r: number, color: string): Fill =>
-  ({ x: x - r, y: y + r, wide: r * 2, high: r * 2, color, isRound: true })
+const dot = (x: number, y: number, r: number, color: string, top = y + r): Fill =>
+  ({ x: x - r, y: top, wide: r * 2, high: top - y + r, color, isRound: true })
 
 // The app rounds a corner by some 12 points at most, so a larger disc is a ring of small ones around a core.
 const disc = (x: number, y: number, r: number, color: string): Fill[] => {
@@ -81,14 +85,49 @@ function ballFills(ball: Ball, balls: readonly Ball[]): Fill[] {
   return fills
 }
 
+const depthAt = (deep: readonly number[], share: number) =>
+  deep[Math.min(Math.floor(share * deep.length), deep.length - 1)] ?? 0
+
 /** The snow as a row of round columns, whose tops blend into a smooth line. The app cuts their feet off at the box. */
-function snowFills(deep: readonly number[], wide: number, topOf: (depth: number) => number, color: string): Fill[] {
-  const count = Math.max(Math.round((wide - CORNER * 2) / 6), 1)
-  return Array.from({ length: count + 1 }, (_, i) => {
+function outline(deep: readonly number[], wide: number) {
+  const count = Math.max(Math.round((wide - CORNER * 2) / 7), 1)
+  const columns = Array.from({ length: count + 1 }, (_, i) => {
     const x = CORNER + (i / count) * (wide - CORNER * 2)
-    const high = topOf(deep[Math.floor((x / wide) * deep.length)] ?? 0)
-    return { x: x - CORNER, y: high, wide: CORNER * 2, high: high + CORNER, color, isRound: true }
+    return dot(x, 0, CORNER, SNOW, depthAt(deep, x / wide))
   }).filter(fill => fill.y > 0.3)
+  // Tops land on whole pixels, so one more pixel, only partly covered, stands for the rest of the height.
+  const rests = columns.flatMap(fill => {
+    const rest = fill.y % 1
+    if (rest < 0.15) return []
+    const alpha = Math.round((1 - Math.sqrt(1 - Math.min(rest, 0.95))) * 255)
+    return [{ ...fill, y: Math.ceil(fill.y), color: SNOW + alpha.toString(16).padStart(2, '0') }]
+  })
+  return { rests, columns: columns.map(fill => ({ ...fill, y: Math.floor(fill.y) || fill.y })) }
+}
+
+/** Layers of shade in the lower part of the snow, then a little glitter. */
+function inside(deep: readonly number[], wide: number): Fill[][] {
+  const count = Math.round(wide / 4)
+  const layers = [0.85, 0.66, 0.46, 0.26].map(share => {
+    const layer: Fill[] = []
+    for (let i = 0; i < count; i++) {
+      const high = Math.round(depthAt(deep, (i + 0.5) / count) * share - 3)
+      const last = layer.at(-1)
+      if (last?.high === high) last.wide += wide / count
+      else layer.push({ x: (i / count) * wide, y: high, wide: wide / count, high, color: DEEP })
+    }
+    return layer.filter(fill => fill.high > 0)
+  })
+  const glitter: Fill[] = []
+  for (let i = 0; i < GLITTERS; i++) {
+    const share = (i + 0.5 + 0.4 * Math.sin(i * 12.9)) / GLITTERS
+    const depth = depthAt(deep, share)
+    const size = i % 3 ? 1 : 2
+    if (depth > 8) {
+      glitter.push({ x: share * wide, y: depth * (0.5 + 0.35 * Math.sin(i * 7.7)), wide: size, high: size, color: GLITTER })
+    }
+  }
+  return [...layers, glitter]
 }
 
 /** The snow on the prompt box, or on the band above it, and the balls rolled from it. */
@@ -99,7 +138,7 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
   live.props = props
   live.ground = groundOf(surface.beneath, surface.columns)
   const { ground } = live
-  if (ground) live.drift ??= createDrift(ground.columns * CELL.wide, props.weather.settle ? 0.6 : 0)
+  if (ground) live.drift ??= createDrift(ground.columns * CELL.wide, props.weather.settle ? 0.6 : 0, props.weather.height)
 
   if (surface.state === undefined) {
     surface.setState({ live })
@@ -128,11 +167,16 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
   if (!drift || !ground) return <Box />
   const round = (value: number) => Math.round(value * 100) / 100
   const wide = ground.columns * CELL.wide
-  const snow = snowFills(drift.deep, wide, depth => depth, SNOW)
-  const inside = snowFills(drift.deep, wide, depth => depth * 0.75 - 4, DEEP)
+  const { rests, columns } = outline(drift.deep, wide)
   const balls = drift.balls.flatMap(ball => ballFills(ball, drift.balls))
-  const isRoomy = snow.length + inside.length + balls.length <= MOST_FILLS
-  const fills = [...snow, ...(isRoomy ? inside : []), ...balls]
+  let room = MOST_CHARACTERS - charactersOf(columns) - charactersOf(balls)
+  const ifRoomy = (part: Fill[]) => {
+    const cost = charactersOf(part)
+    if (cost > room) return []
+    room -= cost
+    return part
+  }
+  const fills = [...ifRoomy(rests), ...columns, ...inside(drift.deep, wide).flatMap(ifRoomy), ...balls]
   return (
     <Box width={surface.columns} height={surface.rows}>
       {fills.map(fill => (
