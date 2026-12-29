@@ -72,13 +72,13 @@ const shape = (x: number, y: number, columns: number, rows: number) => ({ x, y, 
 const BOX = shape(20, 36, 98.7, 4)
 const ONE_ROW = shape(20, 33.2, 98.7, 2.4)
 const DETAILS = shape(20, 29, 98.7, 6.6)
-const OTHERS = [shape(68, 26, 4, 1.6), shape(0, 0, 120, 10), shape(0, 10, 12, 30)]
+const OTHERS = [shape(68, 26, 4, 1.6), shape(0, 0, 240, 10), shape(0, 10, 12, 30), shape(130, 12, 20, 28)]
 
 test('the snow lies on whatever stands on the prompt box, rolls into a snowman and clears', async ($, on) => {
   engine(on)
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'snowdrift', surface: 'desktop', component: 'BesidePrompt', props: BESIDE })
-  await ui.resize({ columns: 120, rows: 40, in: 'drift' })
+  await ui.resize({ columns: 240, rows: 40, in: 'drift' })
   type Drawn = { props: { left: number; top: number; width: number; height: number; backgroundColor?: string; borderStyle?: string } }
   const fills = async () => {
     const text = JSON.stringify(await ui.drawn({ in: 'drift' }))
@@ -123,6 +123,9 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   await roll(115, 80.3, 25.5)
   // Only a snowman wears a scarf.
   expect(await isDrawn('#c7403a')).toBe(true)
+  // A ball held beside the prompt box is there too, not cut off at its edge.
+  const drift = await ui.find({ type: 'Client' })
+  expect(Number(drift?.props.width)).toBeGreaterThan(150)
   await $.command.run(snow('clear'))
   expect(await fills()).toHaveLength(0)
   await ui.unmount()

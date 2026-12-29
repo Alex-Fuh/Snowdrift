@@ -4,7 +4,8 @@ import { clearDrift, createDrift, grab, isResting, release, stepDrift } from './
 import type { Ball, Drift } from './drift'
 import type { Weather } from './sim'
 
-type DriftProps = { weather: Weather; interaction: boolean; pause: boolean; clears: number }
+/** `columns` is where the prompt box ends, the region goes on to the right of it. */
+type DriftProps = { weather: Weather; interaction: boolean; pause: boolean; clears: number; columns: number }
 type Ground = { x: number; y: number; columns: number }
 type Live = { props: DriftProps; ground?: Ground; drift?: Drift; ticks: number }
 type Fill = { x: number; y: number; wide: number; high: number; color: string; isRound?: boolean }
@@ -34,9 +35,9 @@ const charactersOf = (fills: readonly Fill[]) => fills.reduce((sum, fill) => sum
 
 /** The top edge of what stands on the prompt box, or of the box itself. */
 function groundOf(beneath: readonly Beneath[], columns: number): Ground | undefined {
-  // The region ends just past the box's right edge, and what it has outside the chat starts at its top.
+  // The prompt box ends just before `columns`, and what lies outside the chat starts at the top.
   const solid = beneath
-    .filter(one => one.kind === 'interface' && one.y > 0.05 && one.x + one.columns > columns - 3)
+    .filter(one => one.kind === 'interface' && one.y > 0.05 && one.x < columns - 3 && one.x + one.columns > columns - 3)
     .sort((a, b) => b.y + b.rows - a.y - a.rows)
   const box = solid[0]
   if (!box) return undefined
@@ -142,7 +143,7 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
   const live = surface.state?.live ?? { props, ticks: 0 }
   if (live.drift && live.props.clears !== props.clears) clearDrift(live.drift)
   live.props = props
-  live.ground = groundOf(surface.beneath, surface.columns)
+  live.ground = groundOf(surface.beneath, props.columns)
   const { ground } = live
   if (ground) live.drift ??= createDrift(ground.columns * CELL.wide, props.weather.settle ? 0.6 : 0, props.weather.height)
 
