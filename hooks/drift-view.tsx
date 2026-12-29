@@ -38,7 +38,7 @@ const OVERLAP = 1.5
 const GLITTER = '#ffffffd0'
 const GLITTERS = 26
 // A drawing past 100000 characters is refused, so the finer parts give way to many large balls.
-const MOST_CHARACTERS = 92_000
+const MOST_CHARACTERS = 98_000
 const CORNER = 10
 const SPECKS = [0.4, 2.1, 3.3, 5.2]
 
@@ -222,10 +222,8 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
   const balls = drift.balls.flatMap(ball => ballFills(ball, drift.balls))
   let room = MOST_CHARACTERS - charactersOf(columns) - charactersOf(balls)
   const ifRoomy = (part: Fill[]) => {
-    const cost = charactersOf(part)
-    if (cost > room) return []
-    room -= cost
-    return part
+    room -= charactersOf(part)
+    return room < 0 ? [] : part
   }
   // In a box each, or one more in the first would move all the others on, and the app would set them all anew.
   const groups = [ifRoomy(rests), columns, ...inside(drift.deep, wide).map(ifRoomy), balls]

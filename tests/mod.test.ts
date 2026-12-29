@@ -82,7 +82,7 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   type Drawn = { props: { left: number; top: number; width: number; height: number; backgroundColor?: string; borderStyle?: string } }
   const fills = async () => {
     const text = JSON.stringify(await ui.drawn({ in: 'drift' }))
-    expect(text.length).toBeLessThan(90_000)
+    expect(text.length).toBeLessThan(96_000)
     const all: Drawn['props'][] = []
     JSON.parse(text, (_, value) => {
       if (value?.backgroundColor) all.push(value)
