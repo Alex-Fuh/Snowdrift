@@ -39,7 +39,10 @@ const SliderView: ClientModule<SliderProps, { live: Slider }> = (props, surface)
         const room = Math.max(surface.columns - NUMBER - KNOB, 1)
         pick(low + (((event.fine?.x ?? event.x + 0.5) - KNOB / 2) / room) * (high - low))
       }
-      if (event.type === 'up') live.isDown = false
+      if (event.type === 'up') {
+        live.isDown = false
+        surface.setState({ live })
+      }
     })
     surface.onKey(event => {
       const way = event.key === 'right' || event.key === 'up' ? 1 : event.key === 'left' || event.key === 'down' ? -1 : 0
@@ -56,7 +59,7 @@ const SliderView: ClientModule<SliderProps, { live: Slider }> = (props, surface)
   return (
     <Box width={surface.columns} height={1}>
       {bar(0, wide + KNOB, 'promptBorder')}
-      {bar(Math.min(zero, at(value)) + (props.low < 0 ? KNOB / 2 : 0), Math.abs(at(value) - zero) + KNOB / 2, 'suggestion')}
+      {bar(Math.min(zero, at(value)) + (props.low < 0 ? KNOB / 2 : 0), Math.abs(at(value) - zero) + (props.low < 0 ? 0 : KNOB / 2), 'suggestion')}
       <Box position="absolute" left={at(value)} top={0.1} width={KNOB} height={0.8} borderStyle="round" borderColor="#ffffff" backgroundColor="#ffffff" padding={0} />
       <Box position="absolute" right={0} top={0} width={NUMBER} height={1} justifyContent="flex-end">
         <Text tabular dimColor>
