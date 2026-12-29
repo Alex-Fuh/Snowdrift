@@ -140,6 +140,11 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   expect((await high()).ball).toBeLessThan(-3)
   await ui.advance(4000)
   expect((await high()).ball).toBe(0)
+  // It learns of a new edge before the next ball is taken.
+  await ui.setBeneath([BOX, DETAILS, shape(0, 0, 240, 20)], { in: 'drift' })
+  await ui.advance(100)
+  expect((await high()).edge).toBe(16)
+  await ui.setBeneath([BOX, DETAILS, ...OTHERS], { in: 'drift' })
   await scene.unmount()
   await $.command.run(snow('clear'))
   expect(await fills()).toHaveLength(0)

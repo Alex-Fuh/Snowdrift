@@ -54,7 +54,7 @@ function groundOf(beneath: readonly Beneath[], columns: number): { box: Ground; 
 const edgeOf = (beneath: readonly Beneath[], box: Ground) =>
   Math.max(0, ...beneath.filter(one => one.y < 0.05 && one.columns > box.columns).map(one => one.y + one.rows))
 
-/** Tells the backdrop about the ball it draws above the roof: when it is taken, lifted, let go and back down. */
+/** Tells the backdrop about the ball it draws above where the drift ends, and where that is. */
 function tell(live: Live, post: (data: HighBall) => void) {
   const { drift, ground, box, told, thrown } = live
   if (!drift || !ground || !box) return
@@ -70,8 +70,9 @@ function tell(live: Live, post: (data: HighBall) => void) {
   } else if (thrown && drift.balls.includes(thrown) && !thrown.on && !isBack) {
     ball = -thrown.r
   }
-  if (ball === told?.ball) return
-  live.told = { ball, edge: box.y - live.edge, columns: box.columns }
+  const edge = box.y - live.edge
+  if (ball === told?.ball && edge === told.edge && box.columns === told.columns) return
+  live.told = { ball, edge, columns: box.columns }
   post(live.told)
 }
 
