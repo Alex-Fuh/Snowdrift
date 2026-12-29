@@ -16,8 +16,10 @@ const REST = 30
 const CELL = { wide: 7.8, high: 20 }
 const SNOW = '#ebf2f9'
 const SHADE = '#b9c8d8'
-// Laid over the snow once for each layer it lies under, so it gets darker further down.
-const DEEP = '#8fabc93a'
+// How far up each layer of shade reaches, and its color, darker further down.
+const LAYERS = [[0.85, '#d6e2ee'], [0.66, '#c6d5e6'], [0.46, '#bacbdf'], [0.26, '#b0c4da']] as const
+// Edges land on whole pixels, so neighbors overlap by this much, or the snow behind shines through as a line.
+const OVERLAP = 1.5
 const GLITTER = '#ffffffd0'
 const GLITTERS = 26
 // A drawing past 100000 characters is refused, so the finer parts give way to many large balls.
@@ -108,13 +110,13 @@ function outline(deep: readonly number[], wide: number) {
 /** Layers of shade in the lower part of the snow, then a little glitter. */
 function inside(deep: readonly number[], wide: number): Fill[][] {
   const count = Math.round(wide / 4)
-  const layers = [0.85, 0.66, 0.46, 0.26].map(share => {
+  const layers = LAYERS.map(([share, color]) => {
     const layer: Fill[] = []
     for (let i = 0; i < count; i++) {
       const high = Math.round(depthAt(deep, (i + 0.5) / count) * share - 3)
       const last = layer.at(-1)
-      if (last?.high === high) last.wide += wide / count
-      else layer.push({ x: (i / count) * wide, y: high, wide: wide / count, high, color: DEEP })
+      if (last?.high === high) last.wide = ((i + 1) / count) * wide - last.x + (i < count - 1 ? OVERLAP : 0)
+      else layer.push({ x: (i / count) * wide, y: high, wide: wide / count + (i < count - 1 ? OVERLAP : 0), high, color })
     }
     return layer.filter(fill => fill.high > 0)
   })

@@ -73,7 +73,7 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   await $.session.start(START)
   const ui = await $.ui.mount({ plugin: 'snowdrift', surface: 'desktop', component: 'BesidePrompt', props: BESIDE })
   await ui.resize({ columns: 120, rows: 40, in: 'drift' })
-  type Drawn = { props: { left: number; top: number; width: number; height: number; backgroundColor?: string } }
+  type Drawn = { props: { left: number; top: number; width: number; height: number; backgroundColor?: string; borderStyle?: string } }
   const fills = async () => {
     const text = JSON.stringify(await ui.drawn({ in: 'drift' }))
     expect(text.length).toBeLessThan(90_000)
@@ -89,6 +89,14 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
     await ui.setBeneath([BOX, ...band, ...OTHERS], { in: 'drift' })
     // The feet of the snow reach half a row further, where the app cuts them off.
     expect(Math.abs((await bottoms()) - top - 0.5)).toBeLessThan(0.06)
+  }
+  // Boxes of shade side by side have to overlap, or the bright snow shines through between them as a line.
+  const shade = (await fills()).filter(one => one.borderStyle === undefined && one.height > 0.15)
+  expect(shade.length).toBeGreaterThan(20)
+  for (const [i, one] of shade.entries()) {
+    const next = shade[i + 1]
+    const gap = next && next.backgroundColor === one.backgroundColor ? next.left - one.left - one.width : 1
+    expect(gap > -0.03 && gap < 0.3).toBe(false)
   }
 
   const roll = async (from: number, to: number, end = 28.8) => {
