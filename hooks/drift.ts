@@ -108,7 +108,9 @@ function carry(drift: Drift, ball: Ball, wide: number, dt: number) {
   ball.y = hand.y
   // The ball clears the snow under itself, so what lies around it tells how high the snow is here.
   const lying = Math.max(...deep.filter((_, i) => Math.abs(((i + 0.5) / COLUMNS) * wide - ball.x) < ball.r + 12))
-  if (ball.x > 0 && ball.x < wide && ball.y < Math.max(lying, drift.from, 15) + ball.r * 2) {
+  // Over another ball it is about to be set down there, however high the snow is.
+  const isOver = drift.balls.some(one => one !== ball && Math.abs(one.x - ball.x) < one.r + ball.r && ball.y > one.y + one.r)
+  if (!isOver && ball.x > 0 && ball.x < wide && ball.y < Math.max(lying, drift.from, 15) + ball.r * 2) {
     // Rolling: the ball grows by exactly the snow it clears, and sits on the cleared box.
     const low = Math.min(from, ball.x) - REACH * ball.r
     const high = Math.max(from, ball.x) + REACH * ball.r
