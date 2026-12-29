@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
-import type { SnowSettings } from '../types'
+import type { HighBall, SnowSettings } from '../types'
 import { DEFAULTS, PRESETS, RANGES, restore, run, SWITCHES } from './settings'
 
 const PANEL = 'snow-settings'
@@ -11,6 +11,7 @@ const DRIFT_ROWS = 40
 const settings = atom({ plugin: 'snowdrift', key: 'settings' } as const, DEFAULTS, { shape: 'settings-5' })
 const clears = atom({ plugin: 'snowdrift', key: 'clears' } as const, 0)
 const nudge = atom({ plugin: 'snowdrift', key: 'nudge' } as const, false)
+const high = atom({ plugin: 'snowdrift', key: 'high' } as const, { ball: 0, roof: 280 })
 // The stock page color in each mode, so no scene shows. shortcut: assumes the stock theme, read the page color if the API ever tells it.
 const PAGE =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="xMidYMid slice"><style>rect{fill:#f9f9f7}@media (prefers-color-scheme:dark){rect{fill:#181817}}</style><rect width="16" height="10"/></svg>'
@@ -110,6 +111,7 @@ export const register: Register = on => {
       speed: now.speed / 100,
       wind: now.wind / 100,
       size: now.size / 100,
+      ...(await read($, high)),
     }
     const page = <Svg source={PAGE} alt="Falling snow" />
     // The app reads the file name off the source, so each needs an element of its own.
@@ -175,6 +177,14 @@ export const register: Register = on => {
         />
       </Box>
     )
+  })
+
+  // A ball was taken, thrown or came back down.
+  on('ui.message', { component: 'BesidePrompt' }, async ($, e, next) => {
+    if (e.element !== 'drift') return next(e)
+    const { ball, roof } = e.data as HighBall
+    await update($, high, () => ({ ball, roof }))
+    return {}
   })
 
   // A slider of the panel was moved.

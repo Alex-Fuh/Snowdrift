@@ -126,6 +126,21 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   // A ball held beside the prompt box is there too, not cut off at its edge.
   const drift = await ui.find({ type: 'Client' })
   expect(Number(drift?.props.width)).toBeGreaterThan(150)
+  // Above row 10 the app shows none of this, so the backdrop draws the ball there until it is back.
+  const scene = await $.ui.mount({ plugin: 'snowdrift', surface: 'desktop', component: 'Backdrop', requestId: 'theme', props: BACKDROP })
+  const high = async () => (await scene.find({ type: 'Shader' }))?.props.values as { ball: number; roof: number }
+  expect((await high()).ball).toBe(0)
+  await ui.pointer({ type: 'down', x: 60, y: 28, fine: { x: 60, y: 28.8 }, button: 'left' })
+  await ui.pointer({ type: 'move', x: 60, y: 2, button: 'left' })
+  await ui.advance(100)
+  expect((await high()).ball).toBeGreaterThan(3)
+  expect((await high()).roof).toBe(520)
+  await ui.pointer({ type: 'up', x: 60, y: 2, button: 'left' })
+  await ui.advance(100)
+  expect((await high()).ball).toBeLessThan(-3)
+  await ui.advance(4000)
+  expect((await high()).ball).toBe(0)
+  await scene.unmount()
   await $.command.run(snow('clear'))
   expect(await fills()).toHaveLength(0)
   await ui.unmount()

@@ -3,11 +3,12 @@ import type { Beneath, ClientModule } from 'claude-code'
 import { clearDrift, createDrift, grab, isResting, release, stepDrift } from './drift'
 import type { Ball, Drift } from './drift'
 import type { Weather } from './sim'
+import type { HighBall } from '../types'
 
 /** `columns` is where the prompt box ends, the region goes on to the right of it. */
 type DriftProps = { weather: Weather; interaction: boolean; pause: boolean; clears: number; columns: number }
 type Ground = { x: number; y: number; columns: number }
-type Live = { props: DriftProps; ground?: Ground; drift?: Drift; ticks: number }
+type Live = { props: DriftProps; ground?: Ground; edge: number; roof: number; drift?: Drift; ticks: number; thrown?: Ball; told: HighBall }
 type Fill = { x: number; y: number; wide: number; high: number; color: string; isRound?: boolean }
 
 const STEP = 16
@@ -33,8 +34,8 @@ const SPECKS = [0.4, 2.1, 3.3, 5.2]
 
 const charactersOf = (fills: readonly Fill[]) => fills.reduce((sum, fill) => sum + (fill.isRound ? 205 : 150), 0)
 
-/** The top edge of what stands on the prompt box, or of the box itself. */
-function groundOf(beneath: readonly Beneath[], columns: number): Ground | undefined {
+/** What stands under the snow: the prompt box, and the top edge of what stands on it. */
+function groundOf(beneath: readonly Beneath[], columns: number): { box: Ground; ground: Ground } | undefined {
   // The prompt box ends just before `columns`, and what lies outside the chat starts at the top.
   const solid = beneath
     .filter(one => one.kind === 'interface' && one.y > 0.05 && one.x < columns - 3 && one.x + one.columns > columns - 3)
@@ -42,10 +43,36 @@ function groundOf(beneath: readonly Beneath[], columns: number): Ground | undefi
   const box = solid[0]
   if (!box) return undefined
   // shortcut: a band without a background of its own is not seen, measure its lines if one shows up.
-  return solid.reduce((top, one) => {
+  const ground = solid.reduce((top, one) => {
     const isOnTop = one.y < top.y && one.y + one.rows > top.y - 2 && one.columns > box.columns / 2
     return isOnTop ? one : top
   }, box)
+  return { box, ground }
+}
+
+/** The row above which the app shows nothing of the region. What lies there spans the whole chat. */
+const edgeOf = (beneath: readonly Beneath[], box: Ground) =>
+  Math.max(0, ...beneath.filter(one => one.y < 0.05 && one.columns > box.columns).map(one => one.y + one.rows))
+
+/** Tells the backdrop about the ball it draws above the roof: when it is taken, lifted, let go and back down. */
+function tell(live: Live, post: (data: HighBall) => void) {
+  const { drift, ground, told, thrown, roof } = live
+  if (!drift || !ground) return
+  // The ball is measured from what stands on the prompt box.
+  const isBack = thrown && thrown.vy <= 0 && ground.y - (thrown.y + thrown.r) / CELL.high > live.edge
+  const { held } = drift
+  let ball = 0
+  if (held) {
+    live.thrown = held
+    // It grows while it rolls. Only once it is lifted is its size settled.
+    const isLifted = held.y > held.r + 8
+    ball = isLifted || told.ball <= 0 ? held.r : told.ball
+  } else if (thrown && drift.balls.includes(thrown) && !thrown.on && !isBack) {
+    ball = -thrown.r
+  }
+  if (ball === told.ball) return
+  live.told = { ball, roof }
+  post(live.told)
 }
 
 const dot = (x: number, y: number, r: number, color: string, top = y + r): Fill =>
@@ -140,10 +167,15 @@ function inside(deep: readonly number[], wide: number): Fill[][] {
 /** The snow on the prompt box, or on the band above it, and the balls rolled from it. */
 const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => {
   const { Box } = surface.elements
-  const live = surface.state?.live ?? { props, ticks: 0 }
+  const live = surface.state?.live ?? { props, edge: 0, roof: 0, ticks: 0, told: { ball: 0, roof: 0 } }
   if (live.drift && live.props.clears !== props.clears) clearDrift(live.drift)
   live.props = props
-  live.ground = groundOf(surface.beneath, props.columns)
+  const under = groundOf(surface.beneath, props.columns)
+  live.ground = under?.ground
+  if (under) {
+    live.edge = edgeOf(surface.beneath, under.box)
+    live.roof = Math.round((under.box.y - live.edge) * CELL.high)
+  }
   const { ground } = live
   if (ground) live.drift ??= createDrift(ground.columns * CELL.wide, props.weather.settle ? 0.6 : 0, props.weather.height)
 
@@ -153,6 +185,7 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
       const { drift, ground: under } = live
       if (!drift || !under || surface.isMotionReduced || (live.props.pause && !surface.isWindowFocused)) return
       live.ticks += 1
+      tell(live, surface.post)
       const isSlow = isResting(drift)
       if (isSlow && live.ticks % REST > 0) return
       stepDrift(drift, live.props.weather, under.columns * CELL.wide, ((isSlow ? REST : 1) * STEP) / 1000)

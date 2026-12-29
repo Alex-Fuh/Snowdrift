@@ -14,12 +14,21 @@ export type SnowSettings = {
   pause: boolean
 }
 
+/** The ball the backdrop goes on drawing where the drift ends. */
+export type HighBall = {
+  /** Its radius in points: above zero in the hand, below zero in flight, zero for none. */
+  ball: number
+  /** How far above the prompt box the drift ends, in points. */
+  roof: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
     snowdrift: {
       settings: Shaped<SnowSettings>
       clears: number
       nudge: boolean
+      high: HighBall
     }
   }
 }
