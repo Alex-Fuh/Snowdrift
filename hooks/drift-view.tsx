@@ -113,7 +113,8 @@ function inside(deep: readonly number[], wide: number): Fill[][] {
   const layers = LAYERS.map(([share, color]) => {
     const layer: Fill[] = []
     for (let i = 0; i < count; i++) {
-      const high = Math.round(depthAt(deep, (i + 0.5) / count) * share - 3)
+      // Steps of two points, as each step is a box more to draw.
+      const high = Math.round((depthAt(deep, (i + 0.5) / count) * share - 3) / 2) * 2
       const last = layer.at(-1)
       if (last?.high === high) last.wide = ((i + 1) / count) * wide - last.x + (i < count - 1 ? OVERLAP : 0)
       else layer.push({ x: (i / count) * wide, y: high, wide: wide / count + (i < count - 1 ? OVERLAP : 0), high, color })

@@ -14,7 +14,17 @@ export type Ball = {
 }
 
 /** The snow on the prompt box, in points: x from the box's left edge, y up from its top. */
-export type Drift = { deep: number[]; hills: number; balls: Ball[]; held: Ball | null; hand: { x: number; y: number }; vx: number; vy: number }
+export type Drift = {
+  deep: number[]
+  hills: number
+  balls: Ball[]
+  held: Ball | null
+  hand: { x: number; y: number }
+  /** How high in the snow a new ball was started. It rolls until the hand is well above that. */
+  from: number
+  vx: number
+  vy: number
+}
 
 const COLUMNS = 256
 const LOWEST = 9
@@ -34,10 +44,10 @@ const BOUNCE = 1.3
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high)
 
-/** How deep the snow gets at a place, for a `height` from 0 to 100: 65 points on the highest hills at 50. The hills wander with time, so it never ends up level. */
+/** How deep the snow gets at a place, for a `height` from 0 to 100. At 50 the highest hills grow to some 65 points. The hills wander with time, so it never ends up level. */
 const limitAt = (x: number, hills: number, height: number) => {
   const wave = Math.sin(x / 83 + hills) + 0.7 * Math.sin(x / 37 - hills * 1.7) + 0.8 * Math.sin(x / 190 + hills * 0.6)
-  return LOWEST + (6 + height) * (0.5 + wave / 5) ** 1.6
+  return LOWEST + (6 + height) * 1.8 * (0.5 + wave / 5) ** 1.6
 }
 
 export const createDrift = (wide: number, share: number, height: number, hills = Math.random() * 1000): Drift => ({
@@ -46,6 +56,7 @@ export const createDrift = (wide: number, share: number, height: number, hills =
   balls: [],
   held: null,
   hand: { x: 0, y: 0 },
+  from: 0,
   vx: 0,
   vy: 0,
 })
@@ -56,6 +67,7 @@ export const isResting = ({ balls, held }: Drift) => !held && balls.every(ball =
 /** Takes hold of the ball under the hand, or starts one from the snow there. */
 export function grab(drift: Drift, x: number, y: number, wide: number) {
   const { balls, deep } = drift
+  drift.from = 0
   let ball = balls.findLast(one => Math.hypot(x - one.x, y - one.y) < one.r + 5)
   if (!ball) {
     const lying = deep[Math.floor((x / wide) * COLUMNS)] ?? 0
@@ -67,6 +79,7 @@ export function grab(drift: Drift, x: number, y: number, wide: number) {
     }
     ball = { x, y, vx: 0, vy: 0, r: NEW_BALL, spin: 0, on: null, loose: 0 }
     balls.push(ball)
+    drift.from = y
   }
   ball.on = null
   drift.held = ball
@@ -93,8 +106,9 @@ function carry(drift: Drift, ball: Ball, wide: number, dt: number) {
   drift.vy += ((hand.y - ball.y) / dt - drift.vy) * 0.4
   ball.x = hand.x
   ball.y = hand.y
-  const lying = deep[Math.floor((ball.x / wide) * COLUMNS)] ?? 0
-  if (ball.x > 0 && ball.x < wide && ball.y < Math.max(lying, 15) + ball.r * 2) {
+  // The ball clears the snow under itself, so what lies around it tells how high the snow is here.
+  const lying = Math.max(...deep.filter((_, i) => Math.abs(((i + 0.5) / COLUMNS) * wide - ball.x) < ball.r + 12))
+  if (ball.x > 0 && ball.x < wide && ball.y < Math.max(lying, drift.from, 15) + ball.r * 2) {
     // Rolling: the ball grows by exactly the snow it clears, and sits on the cleared box.
     const low = Math.min(from, ball.x) - REACH * ball.r
     const high = Math.max(from, ball.x) + REACH * ball.r
@@ -105,7 +119,7 @@ function carry(drift: Drift, ball: Ball, wide: number, dt: number) {
       taken += (depth - SCRAPED) * (wide / COLUMNS)
       deep[i] = SCRAPED
     })
-    ball.r = Math.min(Math.sqrt(ball.r ** 2 + taken / 18), LARGEST)
+    ball.r = Math.min(Math.sqrt(ball.r ** 2 + taken / 26), LARGEST)
     ball.y = SCRAPED + ball.r
     // The hand may be lower than the middle of the ball, which is no speed.
     drift.vy = 0

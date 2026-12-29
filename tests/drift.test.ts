@@ -118,14 +118,29 @@ test('pushed balls never lie in each other, a whole row of them included', () =>
 
 test('the snow grows into high, uneven hills with no steep walls, and never ends up level', () => {
   const drift = createDrift(WIDE, 0, 50, 5)
-  for (const minutes of [5, 5]) {
+  const tops: number[] = []
+  for (const minutes of [5, 5, 5, 5]) {
     for (let i = 0; i < minutes * 125; i++) stepDrift(drift, DEFAULTS, WIDE, 0.48)
-    expect(Math.max(...drift.deep)).toBeGreaterThan(35)
-    expect(Math.max(...drift.deep)).toBeLessThan(66)
+    tops.push(Math.max(...drift.deep))
     expect(Math.max(...drift.deep) - Math.min(...drift.deep.slice(40, -40))).toBeGreaterThan(8)
     drift.deep.slice(1).forEach((depth, i) => {
       expect(Math.abs(depth - (drift.deep[i] ?? 0))).toBeLessThan(4)
     })
+  }
+  // Some 65 points at the default height.
+  expect(Math.max(...tops)).toBeGreaterThan(58)
+  expect(Math.max(...tops)).toBeLessThan(85)
+})
+
+test('a ball dragged slowly along the top of a high hill keeps rolling', () => {
+  const drift = createDrift(WIDE, 1, 100, 5)
+  const top = drift.deep.indexOf(Math.max(...drift.deep.slice(40, 200)))
+  const [x, y] = [(top + 0.5) * (WIDE / drift.deep.length), 45]
+  grab(drift, x, y, WIDE)
+  for (let i = 1; i <= 60; i++) {
+    drift.hand = { x: x + i, y }
+    stepDrift(drift, DEFAULTS, WIDE, STEP)
+    expect(drift.held?.y).toBeLessThan((drift.held?.r ?? 0) + 2)
   }
 })
 
@@ -134,5 +149,5 @@ test('the height setting changes how high the hills get, also for snow that alre
   const highest = () => Math.max(...drift.deep)
   expect(highest()).toBeGreaterThan(70)
   for (let i = 0; i < 1000; i++) stepDrift(drift, { ...DEFAULTS, height: 0 }, WIDE, 0.48)
-  expect(highest()).toBeLessThan(17)
+  expect(highest()).toBeLessThan(25)
 })
