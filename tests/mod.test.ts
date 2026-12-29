@@ -126,25 +126,6 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   // A ball held beside the prompt box is there too, not cut off at its edge.
   const drift = await ui.find({ type: 'Client' })
   expect(Number(drift?.props.width)).toBeGreaterThan(150)
-  // A window with hardly any room above the prompt box leaves the snowman standing while another ball moves.
-  await ui.setBeneath([BOX, DETAILS, shape(0, 0, 240, 27)], { in: 'drift' })
-  await roll(117, 112)
-  expect(await isDrawn('#c7403a')).toBe(true)
-  await ui.setBeneath([BOX, DETAILS, ...OTHERS], { in: 'drift' })
-  // The app shows nothing above row 10, so a ball lifted or thrown up there stays whole below it.
-  const highest = async () => Math.min(...(await fills()).map(one => one.top))
-  await ui.pointer({ type: 'down', x: 116, y: 28, fine: { x: 116, y: 28.8 }, button: 'left' })
-  await ui.pointer({ type: 'move', x: 116, y: 20, button: 'left' })
-  await ui.advance(100)
-  await ui.pointer({ type: 'move', x: 116, y: 2, button: 'left' })
-  await ui.advance(32)
-  expect(await highest()).toBeGreaterThan(10)
-  expect(await highest()).toBeLessThan(10.5)
-  await ui.pointer({ type: 'up', x: 116, y: 2, button: 'left' })
-  for (let i = 0; i < 20; i++) {
-    await ui.advance(16)
-    expect(await highest()).toBeGreaterThan(10)
-  }
   await $.command.run(snow('clear'))
   expect(await fills()).toHaveLength(0)
   await ui.unmount()

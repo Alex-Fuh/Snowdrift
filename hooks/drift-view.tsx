@@ -29,8 +29,6 @@ const GLITTERS = 26
 // A drawing past 100000 characters is refused, so the finer parts give way to many large balls.
 const MOST_CHARACTERS = 92_000
 const CORNER = 10
-// The largest snowman is 186 points high. In a window too low for it the app may cut it, but the edge must not press it down.
-const LOWEST_ROOF = 190
 const SPECKS = [0.4, 2.1, 3.3, 5.2]
 
 const charactersOf = (fills: readonly Fill[]) => fills.reduce((sum, fill) => sum + (fill.isRound ? 205 : 150), 0)
@@ -49,10 +47,6 @@ function groundOf(beneath: readonly Beneath[], columns: number): Ground | undefi
     return isOnTop ? one : top
   }, box)
 }
-
-/** The row above which the app shows nothing: what lies there spans the chat from the top of the region down. */
-const roofOf = (beneath: readonly Beneath[], ground: Ground) =>
-  Math.max(0, ...beneath.filter(one => one.y <= 0.05 && one.columns > ground.columns).map(one => one.y + one.rows))
 
 const dot = (x: number, y: number, r: number, color: string, top = y + r): Fill =>
   ({ x: x - r, y: top, wide: r * 2, high: top - y + r, color, isRound: true })
@@ -152,8 +146,6 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
   live.ground = groundOf(surface.beneath, props.columns)
   const { ground } = live
   if (ground) live.drift ??= createDrift(ground.columns * CELL.wide, props.weather.settle ? 0.6 : 0, props.weather.height)
-
-  if (live.drift && ground) live.drift.roof = Math.max((ground.y - roofOf(surface.beneath, ground)) * CELL.high - 2, LOWEST_ROOF)
 
   if (surface.state === undefined) {
     surface.setState({ live })
