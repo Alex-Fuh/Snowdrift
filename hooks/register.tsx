@@ -179,11 +179,6 @@ export const register: Register = on => {
     )
   })
 
-  // The app keeps the last message in view at the top, on a solid strip that hides the ball. It leaves that out once a
-  // plugin draws messages, so this says it does, for a message that never comes.
-  // shortcut: relies on what the app does today, look again if the strip is back.
-  on('ui.render', { component: 'UserMessage', requestId: 'none' }, (_, e, next) => next(e))
-
   // A ball was taken, thrown or came back down.
   on('ui.message', { component: 'BesidePrompt' }, async ($, e, next) => {
     if (e.element !== 'drift') return next(e)
