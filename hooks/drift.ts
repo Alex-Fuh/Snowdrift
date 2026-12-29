@@ -66,7 +66,8 @@ export const createDrift = (wide: number, share: number, height: number, hills =
 /** Whether the lower ball is large enough for the upper one to stand on. */
 const canHold = (lower: Ball, upper: Ball) => lower.r > upper.r * 0.75
 const isCarrying = ({ balls }: Drift, ball: Ball) => balls.some(other => other.on === ball)
-export const isResting = ({ balls, held }: Drift) => !held && balls.every(ball => ball.on !== null && ball.vx === 0 && ball.r >= CRUMB)
+export const isStill = (ball: Ball) => ball.on !== null && ball.vx === 0 && ball.r >= CRUMB
+export const isResting = ({ balls, held }: Drift) => !held && balls.every(isStill)
 
 /** Takes hold of the ball under the hand, or starts one from the snow there. */
 export function grab(drift: Drift, x: number, y: number, wide: number) {

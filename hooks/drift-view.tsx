@@ -1,6 +1,6 @@
 import type { Beneath, ClientModule } from 'claude-code'
 
-import { clearDrift, createDrift, grab, isResting, release, stepDrift } from './drift'
+import { clearDrift, createDrift, grab, isResting, isStill, release, stepDrift } from './drift'
 import type { Ball, Drift } from './drift'
 import type { Weather } from './sim'
 import type { HighBall } from '../types'
@@ -8,7 +8,17 @@ import type { HighBall } from '../types'
 /** `columns` is where the prompt box ends, the region goes on to the right of it. */
 type DriftProps = { weather: Weather; interaction: boolean; pause: boolean; clears: number; columns: number }
 type Ground = { x: number; y: number; columns: number }
-type Live = { props: DriftProps; ground?: Ground; box?: Ground; edge: number; drift?: Drift; ticks: number; thrown?: Ball; told?: HighBall }
+type Live = {
+  props: DriftProps
+  ground?: Ground
+  box?: Ground
+  edge: number
+  drift?: Drift
+  ticks: number
+  isDrawn?: boolean
+  thrown?: Ball
+  told?: HighBall
+}
 type Fill = { x: number; y: number; wide: number; high: number; color: string; isRound?: boolean }
 
 const STEP = 16
@@ -128,11 +138,10 @@ function outline(deep: readonly number[], wide: number) {
     return dot(x, 0, CORNER, SNOW, depthAt(deep, x / wide))
   }).filter(fill => fill.y > 0.3)
   // Tops land on whole pixels, so one more pixel, only partly covered, stands for the rest of the height.
-  const rests = columns.flatMap(fill => {
-    const rest = fill.y % 1
-    if (rest < 0.15) return []
-    const alpha = Math.round((1 - Math.sqrt(1 - Math.min(rest, 0.95))) * 255)
-    return [{ ...fill, y: Math.ceil(fill.y), color: SNOW + alpha.toString(16).padStart(2, '0') }]
+  // Eight steps of it are enough: the app sets the style of every box that changed anew.
+  const rests = columns.map(fill => {
+    const alpha = Math.round((1 - Math.sqrt(1 - Math.floor((fill.y % 1) * 8) / 8)) * 255)
+    return { ...fill, y: Math.ceil(fill.y), color: SNOW + alpha.toString(16).padStart(2, '0') }
   })
   return { rests, columns: columns.map(fill => ({ ...fill, y: Math.floor(fill.y) || fill.y })) }
 }
@@ -159,7 +168,7 @@ function inside(deep: readonly number[], wide: number): Fill[][] {
     const depth = depthAt(deep, share)
     const size = i % 3 ? 1 : 2
     if (depth > 8) {
-      glitter.push({ x: share * wide, y: depth * (0.5 + 0.35 * Math.sin(i * 7.7)), wide: size, high: size, color: GLITTER })
+      glitter.push({ x: share * wide, y: Math.round(depth * (0.5 + 0.35 * Math.sin(i * 7.7))), wide: size, high: size, color: GLITTER })
     }
   }
   return [...layers, glitter]
@@ -188,7 +197,10 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
       const isSlow = isResting(drift)
       if (isSlow && live.ticks % REST > 0) return
       stepDrift(drift, live.props.weather, under.columns * CELL.wide, ((isSlow ? REST : 1) * STEP) / 1000)
-      surface.setState({ live })
+      // A ball above the edge is drawn by the backdrop alone, so there is nothing new to draw here once it has left.
+      const wasDrawn = live.isDrawn
+      live.isDrawn = drift.balls.some(ball => !isStill(ball) && under.y - (ball.y - ball.r) / CELL.high > live.edge)
+      if (wasDrawn || live.isDrawn || live.ticks % REST === 0) surface.setState({ live })
     })
     surface.onPointer(event => {
       const { drift, ground: under } = live
@@ -215,19 +227,24 @@ const DriftView: ClientModule<DriftProps, { live: Live }> = (props, surface) => 
     room -= cost
     return part
   }
-  const fills = [...ifRoomy(rests), ...columns, ...inside(drift.deep, wide).flatMap(ifRoomy), ...balls]
+  // In a box each, or one more in the first would move all the others on, and the app would set them all anew.
+  const groups = [ifRoomy(rests), columns, ...inside(drift.deep, wide).map(ifRoomy), balls]
   return (
     <Box width={surface.columns} height={surface.rows}>
-      {fills.map(fill => (
-        <Box
-          position="absolute"
-          left={round(ground.x + fill.x / CELL.wide)}
-          top={round(ground.y - fill.y / CELL.high)}
-          width={round(fill.wide / CELL.wide)}
-          height={round(fill.high / CELL.high)}
-          backgroundColor={fill.color}
-          {...(fill.isRound && { borderStyle: 'round', borderColor: fill.color, padding: 0 })}
-        />
+      {groups.map(group => (
+        <Box position="absolute" left={0} top={0} width={surface.columns} height={surface.rows}>
+          {group.map(fill => (
+            <Box
+              position="absolute"
+              left={round(ground.x + fill.x / CELL.wide)}
+              top={round(ground.y - fill.y / CELL.high)}
+              width={round(fill.wide / CELL.wide)}
+              height={round(fill.high / CELL.high)}
+              backgroundColor={fill.color}
+              {...(fill.isRound && { borderStyle: 'round', borderColor: fill.color, padding: 0 })}
+            />
+          ))}
+        </Box>
       ))}
     </Box>
   )
