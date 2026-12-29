@@ -222,6 +222,13 @@ test('a slider in the settings panel is dragged, held to its range and moved by 
   await drag('move', -50)
   await drag('up', -50)
   expect(kept.settings).toMatchObject({ wind: -100, amount: DEFAULTS.amount })
+  // Let go, it shows the setting again, also one that something else changed.
+  await ui.press({ key: 'blizzard' })
+  expect(JSON.stringify(await ui.drawn({ in: 'wind' }))).toContain('"85"')
+  await $.command.run(snow('wind -100'))
+  // The bar ends at zero, in the middle, whichever way the wind blows.
+  const bar = JSON.stringify(await ui.drawn({ in: 'wind' })).match(/"left":([\d.]+),"top":0.4,"width":([\d.]+)[^}]*suggestion/)
+  expect(Math.abs(Number(bar?.[1]) + Number(bar?.[2]) - 17.5)).toBeLessThan(0.01)
   await drag('move', 20)
   await ui.key({ key: 'right', in: 'wind' })
   await ui.advance(50)
