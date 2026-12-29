@@ -7,6 +7,9 @@ import type { Buffer, Pointer } from 'claude-code/shader'
 const set = values({ amount: [0, 1], speed: [0, 1], wind: [-1, 1], size: [0, 1], ball: [-34, 34], edge: [0, 64], columns: [0, 512] })
 
 const FLAKES = 420
+// While the person scrolls, the app keeps their last message at the top on a solid strip, with flakes only beside it.
+// They come into view below it, or its edges would show. In points from the top of the window.
+const TOP = [110, 190] as const
 
 const hash = (x: number, y: number) => fract(sin(x * 127.1 + y * 311.7) * 43758.5453)
 const isLight = () => step(0.5, scene.sample(vec2(0.5, 0.5)).g)
@@ -40,7 +43,7 @@ const flakes = shapes(
     return {
       at: vec2((x / size.x) * 2 - 1, (y / size.y) * 2 - 1),
       size: clamp((r * 2 + 1) / px, 1, 32),
-      a: vec4(0.3 + 0.5 * hash(seed, 10), 0, 0, 0),
+      a: vec4((0.3 + 0.5 * hash(seed, 10)) * smoothstep(TOP[0], TOP[1], size.y - y), 0, 0, 0),
       hide: hash(i, 11) > set.amount,
     }
   },
