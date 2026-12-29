@@ -14,11 +14,13 @@ test('presets, steps and switches change the settings', () => {
     expect(run(DEFAULTS, `${name} 9999`).settings?.[name]).toBe(100)
   }
   expect(run(DEFAULTS, 'wind -40').settings?.wind).toBe(-40)
+  expect(run(DEFAULTS, 'fps 60').settings?.fps).toBe(60)
+  expect(run({ ...DEFAULTS, fps: 60 }, 'fps 30').settings?.fps).toBe(30)
   expect(run({ ...DEFAULTS, settle: false, amount: 3 }, 'defaults').settings).toEqual(DEFAULTS)
 })
 
 test('a bad argument changes nothing and says what is allowed', () => {
-  for (const args of ['banana', 'constructor', 'amount lots', 'settle maybe', 'moon off', 'light 5', 'wind 1 2']) {
+  for (const args of ['banana', 'constructor', 'amount lots', 'settle maybe', 'moon off', 'light 5', 'fps', 'fps 45', 'wind 1 2']) {
     const outcome = run(DEFAULTS, args)
     expect(outcome.settings).toBeUndefined()
     expect(outcome.text.length).toBeGreaterThan(10)
@@ -27,5 +29,7 @@ test('a bad argument changes nothing and says what is allowed', () => {
 
 test('stored settings are checked', () => {
   expect(restore(undefined)).toEqual(DEFAULTS)
+  expect(restore({ fps: 60 }).fps).toBe(60)
+  expect(restore({ fps: 45 }).fps).toBe(30)
   expect(restore({ amount: 'x', speed: 900, settle: false, moon: 1 })).toEqual({ ...DEFAULTS, speed: 100, settle: false })
 })

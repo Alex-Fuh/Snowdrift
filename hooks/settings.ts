@@ -7,6 +7,7 @@ export const DEFAULTS: SnowSettings = {
   wind: 15,
   size: 50,
   height: 50,
+  fps: 30,
   settle: true,
   interaction: true,
   pause: false,
@@ -51,6 +52,7 @@ export function restore(stored: unknown): SnowSettings {
     const value = from[name]
     if (typeof value === 'boolean') settings[name] = value
   }
+  if (from.fps === 60) settings.fps = 60
   return settings
 }
 
@@ -71,6 +73,7 @@ const HELP = [
   '/snow amount|speed|size 0-100',
   '/snow height 0-100         how high the settled snow gets',
   '/snow wind -100-100        negative blows left',
+  '/snow fps 30|60            60 is smoother and takes more power',
   '/snow settle|interaction on|off',
   '/snow pause on|off         stop while another window is in use',
 ].join('\n')
@@ -101,6 +104,11 @@ export function run(settings: SnowSettings, args: string): Outcome {
     if (value !== undefined && value !== 'on' && value !== 'off') return { text: `${word} takes on or off.` }
     const next = value === undefined ? !settings[word] : value === 'on'
     return { settings: { ...settings, [word]: next }, text: `${word}: ${show(next)}` }
+  }
+  if (word === 'fps') {
+    if (value === undefined) return { text: `fps: ${settings.fps} (30 or 60)` }
+    if (value !== '30' && value !== '60') return { text: 'fps takes 30 or 60.' }
+    return { settings: { ...settings, fps: value === '60' ? 60 : 30 }, text: `fps: ${value}` }
   }
   if (value !== undefined) return unknown
 

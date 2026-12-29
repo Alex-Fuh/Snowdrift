@@ -6,6 +6,8 @@ export type SnowSettings = {
   size: number
   /** How high the settled snow gets. */
   height: number
+  /** Frames a second of the flakes in the desktop app. */
+  fps: 30 | 60
   settle: boolean
   interaction: boolean
   /** Hold still while another window has the focus. */

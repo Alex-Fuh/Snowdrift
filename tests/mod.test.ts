@@ -54,6 +54,12 @@ test('/snow drives the backdrop, and its settings are stored', async ($, on) => 
   await $.command.run(snow('on'))
   expect(themes).toHaveLength(3)
 
+  const module = async () => (await ui.find({ type: 'Shader' }))?.props.module
+  const usual = await module()
+  expect(usual).toBeDefined()
+  await $.command.run(snow('fps 60'))
+  expect(await module()).not.toBe(usual)
+
   await $.command.run(snow('off'))
   expect(themes.at(-1)).toBe('clear')
   expect(await ui.find({ type: 'Shader' })).toBeUndefined()
@@ -192,6 +198,8 @@ test('two quick presses in the settings panel both land', async ($, on) => {
   expect(kept.settings).toMatchObject({ wind: 35 })
   await ui.press({ key: 'settle' })
   expect(kept.settings).toMatchObject({ settle: false })
+  await ui.press({ key: 'fps 60' })
+  expect(kept.settings).toMatchObject({ fps: 60 })
   await ui.press({ key: 'defaults' })
   expect(kept.settings).toEqual(DEFAULTS)
   await ui.unmount()

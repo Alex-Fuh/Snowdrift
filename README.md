@@ -24,6 +24,7 @@ claude plugin install snowdrift --marketplace Alex-Fuh/Snowdrift
 | `/snow amount`, `speed`, `size` `0-100` | Set a value |
 | `/snow height` `0-100` | Set how high the settled snow gets |
 | `/snow wind` `-100-100` | Set the wind, negative blows left |
+| `/snow fps` `30\|60` | Set the frames per second of the flakes in the desktop app, 30 by default. 60 is a bit smoother, but takes more power |
 | `/snow settle`, `interaction` `on\|off` | Switch settling or snowballs |
 | `/snow pause` `on\|off` | Hold still while you use another window, off by default |
 | `/snow clear` | Remove the settled snow |
