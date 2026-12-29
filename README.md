@@ -2,7 +2,7 @@
 
 # snowdrift
 
-A Claude Code mod that lets it snow all year round, in the desktop app and in the terminal. In the desktop app the snow settles on the prompt box, and you can drag along it to roll a snowball, throw it, or stack two or three into a snowman.
+A Claude Code mod that lets it snow all year round, in the Code tab of the desktop app and in the terminal. In the desktop app the snow settles on the prompt box, and you can drag along it to roll a snowball, throw it, or stack two or three into a snowman.
 
 ## Install
 
