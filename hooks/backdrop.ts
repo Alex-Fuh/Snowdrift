@@ -67,14 +67,21 @@ const radius = () => past.at(vec2(0, 0)).z
 const box = () => composer.w * size.y
 
 // How high one row is differs with the font, and only the pointer tells: the drift knows it in rows, the backdrop in points.
-// Holds where the ball was let go, and the height of a row, zero until a first ball was.
+// Holds where the ball was let go, the height of a row, zero until it is known, and how fast the hand was.
+// The drift hears of a fast hand a little late, so only a slow one tells the height.
 const ruler: Buffer = buffer({ size: [1, 1], float: 32, filter: 'nearest' }, () => {
   const was = first ? vec4(0) : ruler.at(vec2(0, 0))
   let hand = was.x
-  for (const one of pointers) if (isHeld(one)) hand = one.at.y
+  let speed = was.z
+  for (const one of pointers) {
+    if (isHeld(one)) {
+      hand = one.at.y
+      speed = length(flight.at(vec2(0, 0)).zw)
+    }
+  }
   const rows = past.at(vec2(0, 0)).w
-  const row = radius() < -0.5 && rows > 2 ? clamp((hand - box()) / max(rows, 1), 12, 28) : was.y
-  return vec4(hand, row, 0, 0)
+  const row = radius() < -0.5 && rows > 2 && speed < 200 ? clamp((hand - box()) / max(rows, 1), 12, 28) : was.y
+  return vec4(hand, row, speed, 0)
 })
 // The size of a point of the drift, whose cells are 7.8 by 20.
 const scale = () => {
@@ -121,9 +128,8 @@ const ball = shapes(
     for (const at of [0.4, 2.1, 3.3, 5.2]) shade = max(shade, inside(sin(at + turn) * 0.55, cos(at + turn) * 0.55, 0.1))
     const snow = inside(-0.1, 0.1, 0.84) * (1 - shade)
     const color = mix(vec3(0.725, 0.784, 0.847), vec3(0.922, 0.949, 0.976), snow)
-    // The two may overlap a little, but must not leave a gap.
-    const row = ruler.at(vec2(0, 0)).y
-    const alpha = inside(0, 0, 1) * step(box() + set.edge * (row > 0 ? row * 0.96 : 14), p.point.y)
+    // The two may overlap, but must not leave a gap, so this starts lower than a row a little too high would put it.
+    const alpha = inside(0, 0, 1) * step(box() + set.edge * scale().y * 20 * 0.85, p.point.y)
     return vec4(color * alpha, alpha)
   },
 )
