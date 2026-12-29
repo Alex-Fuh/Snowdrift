@@ -23,6 +23,8 @@ export type Drift = {
   hand: { x: number; y: number }
   /** How high in the snow a new ball was started. It rolls until the hand is well above that. */
   from: number
+  /** Above this the app cuts everything off, so no ball gets there. */
+  roof: number
   vx: number
   vy: number
 }
@@ -59,6 +61,7 @@ export const createDrift = (wide: number, share: number, height: number, hills =
   held: null,
   hand: { x: 0, y: 0 },
   from: 0,
+  roof: Infinity,
   vx: 0,
   vy: 0,
 })
@@ -106,10 +109,11 @@ export function release(drift: Drift) {
 function carry(drift: Drift, ball: Ball, wide: number, dt: number) {
   const { deep, hand } = drift
   const from = ball.x
+  const y = Math.min(hand.y, drift.roof - ball.r)
   drift.vx += ((hand.x - from) / dt - drift.vx) * 0.4
-  drift.vy += ((hand.y - ball.y) / dt - drift.vy) * 0.4
+  drift.vy += ((y - ball.y) / dt - drift.vy) * 0.4
   ball.x = hand.x
-  ball.y = hand.y
+  ball.y = y
   // The ball clears the snow under itself, so what lies around it tells how high the snow is here.
   const lying = Math.max(...deep.filter((_, i) => Math.abs(((i + 0.5) / COLUMNS) * wide - ball.x) < ball.r + 12))
   // Over a ball that can carry it, it is about to be set down there, however high the snow is.
@@ -143,6 +147,10 @@ function fall(drift: Drift, ball: Ball, wide: number, dt: number) {
   ball.vy -= 1500 * dt
   ball.x += ball.vx * dt
   ball.y += ball.vy * dt
+  if (ball.y > drift.roof - ball.r) {
+    ball.y = drift.roof - ball.r
+    ball.vy = Math.min(ball.vy, 0)
+  }
   ball.spin += (ball.vx * dt) / ball.r
   ball.on = null
   ball.loose = Math.max(ball.loose - dt, 0)

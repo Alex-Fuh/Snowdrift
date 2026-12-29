@@ -126,13 +126,14 @@ export const register: Register = on => {
     if (columns < 20) return next(e)
     return (
       <Box width={0} height={1}>
-        <Box position="absolute" left={-columns} bottom={0} width={columns} height={DRIFT_ROWS}>
+        <Box position="absolute" left={-columns} bottom={0} width={columns * 2} height={DRIFT_ROWS}>
+          {/* Twice as wide, to reach past the prompt box up to the right edge of the chat, where the app cuts it. */}
           <Client
             key="drift"
             module="./drift-view.tsx"
-            width={columns}
+            width={columns * 2}
             height={DRIFT_ROWS}
-            props={{ ...(await sharedProps($, now)), interaction: now.interaction }}
+            props={{ ...(await sharedProps($, now)), interaction: now.interaction, columns }}
           />
         </Box>
       </Box>
