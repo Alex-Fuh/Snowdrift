@@ -130,11 +130,23 @@ test('the snow lies on whatever stands on the prompt box, rolls into a snowman a
   const scene = await $.ui.mount({ plugin: 'snowdrift', surface: 'desktop', component: 'Backdrop', requestId: 'theme', props: BACKDROP })
   const high = async () => (await scene.find({ type: 'Shader' }))?.props.values as { ball: number; edge: number }
   expect((await high()).ball).toBe(0)
+  // By then the snowman stands still, so only this ball has the drift drawn again.
+  await ui.advance(4000)
   await ui.pointer({ type: 'down', x: 60, y: 28, fine: { x: 60, y: 28.8 }, button: 'left' })
+  await ui.advance(32)
   await ui.pointer({ type: 'move', x: 60, y: 2, button: 'left' })
   await ui.advance(100)
   expect((await high()).ball).toBeGreaterThan(3)
   expect((await high()).edge).toBe(26)
+  // The drift itself has drawn it leave, and then rests.
+  expect((await fills()).some(one => one.backgroundColor === '#b9c8d8' && Math.abs(one.left - 60) < 4 && one.top > 10)).toBe(false)
+  const drawings = new Set<string>()
+  for (let i = 0; i < 10; i++) {
+    await ui.pointer({ type: 'move', x: 60, y: 2, fine: { x: 60, y: 2 + i / 10 }, button: 'left' })
+    await ui.advance(16)
+    drawings.add(JSON.stringify(await fills()))
+  }
+  expect(drawings.size).toBeLessThan(3)
   await ui.pointer({ type: 'up', x: 60, y: 2, button: 'left' })
   await ui.advance(100)
   expect((await high()).ball).toBeLessThan(-3)
@@ -202,6 +214,10 @@ test('the terminal snows behind the interface in fullscreen, else in a strip', a
   await under.advance(2000)
   expect(await text()).toBe(still)
   await under.unmount()
+  await $.command.run(snow('settle off'))
+  const bare = await $.ui.mount({ plugin: 'snowdrift', surface: 'terminal', component: 'Underlay', props: UNDERLAY })
+  expect(/[▁▂▃▄▅▆▇█]/.test(JSON.stringify(await bare.drawn({ in: 'snow' })))).toBe(false)
+  await bare.unmount()
 
   for (const isFullscreen of [true, false]) {
     const band = await $.ui.mount({

@@ -26,11 +26,6 @@ const flake = (snow: Snow, y: number): Flake => ({
   pace: 0.6 + Math.random() * 0.8,
 })
 
-const addSnow = (snow: Snow, x: number, amount: number) => {
-  const at = clamp(Math.floor(x), 0, snow.width - 1)
-  snow.pile[at] = clamp((snow.pile[at] ?? 0) + amount, 0, snow.limit)
-}
-
 function slump(snow: Snow) {
   const { pile } = snow
   for (let x = 1; x < pile.length; x++) {
@@ -63,7 +58,7 @@ export function stepSnow(snow: Snow, weather: Weather, seconds: number) {
       kept.push(one)
       continue
     }
-    if (weather.settle) addSnow(snow, one.x, 0.12 * (1 - height / snow.limit))
+    if (weather.settle) snow.pile[Math.floor(one.x)] = Math.min(height + 0.12 * (1 - height / snow.limit), snow.limit)
     if (snow.flakes.length <= wanted) kept.push(flake(snow, 0))
   }
   snow.flakes = kept
