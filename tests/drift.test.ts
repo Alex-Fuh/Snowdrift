@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { clearDrift, createDrift, grab, isResting, release, stepDrift } from '../hooks/drift'
-import type { Drift } from '../hooks/drift'
+import type { Ball, Drift } from '../hooks/drift'
 import { DEFAULTS } from '../hooks/settings'
 
 const WIDE = 768
@@ -63,4 +63,55 @@ test('the smallest loose ball makes room when all are taken, and snow melts when
   drift.balls = []
   run(drift, 8, { ...DEFAULTS, settle: false })
   expect(Math.max(...drift.deep)).toBeLessThan(0.5)
+})
+
+const snowman = (r = 16) => {
+  const drift = createDrift(WIDE, 0)
+  const ball = (r: number, y: number, on: Ball['on']): Ball => ({ x: 400, y, vx: 0, vy: 0, r, spin: 0, on, loose: 0 })
+  const low = ball(18, 19.2, 'box')
+  const high = ball(14, 19.2 + 18 * 0.72 + 14, low)
+  const hand = { ...ball(r, r + 1.2, 'box'), x: 250 }
+  drift.balls.push(low, high, hand)
+  run(drift, 0.5)
+  grab(drift, 250, r, WIDE)
+  return { drift, low, high, hand }
+}
+const push = (drift: Drift, to: number, seconds: number) => {
+  const from = drift.hand.x
+  const steps = Math.round(seconds / STEP)
+  for (let i = 1; i <= steps; i++) {
+    drift.hand = { x: from + ((to - from) * i) / steps, y: 3 }
+    stepDrift(drift, DEFAULTS, WIDE, STEP)
+  }
+}
+
+test('a slow push moves a snowman along, a fast one knocks it over', () => {
+  for (const r of [8, 16]) {
+    const slow = snowman(r)
+    push(slow.drift, 450, 4)
+    expect(slow.high.on).toBe(slow.low)
+    expect(slow.low.x).toBeGreaterThan(470)
+  }
+
+  const fast = snowman()
+  push(fast.drift, 420, 0.3)
+  release(fast.drift)
+  run(fast.drift, 4)
+  expect(fast.high.on).toBe('box')
+  expect(isResting(fast.drift)).toBe(true)
+})
+
+test('pushed balls never lie in each other, a whole row of them included', () => {
+  const drift = createDrift(WIDE, 0)
+  for (const x of [200, 300, 340, 380]) {
+    drift.balls.push({ x, y: 17, vx: 0, vy: 0, r: x === 340 ? 10 : 16, spin: 0, on: 'box', loose: 0 })
+  }
+  grab(drift, 200, 17, WIDE)
+  push(drift, 420, 1)
+  release(drift)
+  run(drift, 3)
+  expect(drift.balls).toHaveLength(4)
+  drift.balls.forEach((a, i) => drift.balls.slice(i + 1).forEach(b => {
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r - 1)
+  }))
 })

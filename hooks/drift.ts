@@ -9,6 +9,8 @@ export type Ball = {
   spin: number
   /** What it lies on: the box, another ball, or nothing while it is held or falls. */
   on: 'box' | Ball | null
+  /** Seconds in which it finds no hold on another ball, after a knock. */
+  loose: number
 }
 
 /** The snow on the prompt box, in points: x from the box's left edge, y up from its top. */
@@ -23,6 +25,10 @@ const MOST_BALLS = 8
 // How far past its middle a rolling ball clears the snow, in radii.
 const REACH = 0.55
 const TOP_SPEED = 1700
+const CRUMB = 6
+// A push slower than this moves a snowman along, a faster one knocks it over.
+const KNOCK = 120
+const BOUNCE = 1.3
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high)
 const limitAt = (x: number) => DEPTH * (1 + 0.13 * Math.sin(x / 47) + 0.09 * Math.sin(x / 19 + 2))
@@ -37,7 +43,7 @@ export const createDrift = (wide: number, share: number): Drift => ({
 })
 
 const isCarrying = ({ balls }: Drift, ball: Ball) => balls.some(other => other.on === ball)
-export const isResting = ({ balls, held }: Drift) => !held && balls.every(ball => ball.on !== null && ball.r >= 6)
+export const isResting = ({ balls, held }: Drift) => !held && balls.every(ball => ball.on !== null && ball.vx === 0 && ball.r >= CRUMB)
 
 /** Takes hold of the ball under the hand, or starts one from the snow there. */
 export function grab(drift: Drift, x: number, y: number, wide: number) {
@@ -51,7 +57,7 @@ export function grab(drift: Drift, x: number, y: number, wide: number) {
       if (!smallest) return
       balls.splice(balls.indexOf(smallest), 1)
     }
-    ball = { x, y, vx: 0, vy: 0, r: NEW_BALL, spin: 0, on: null }
+    ball = { x, y, vx: 0, vy: 0, r: NEW_BALL, spin: 0, on: null, loose: 0 }
     balls.push(ball)
   }
   ball.on = null
@@ -68,7 +74,7 @@ export function release(drift: Drift) {
   drift.held = null
   if (Math.hypot(vx, vy) > 350 && balls.length < MOST_BALLS) {
     const r = Math.max(2.5, held.r * 0.33)
-    balls.push({ x: held.x - r, y: held.y + r * 2, vx: held.vx * 0.85 + 50, vy: held.vy * 0.85 + 70, r, spin: 0, on: null })
+    balls.push({ x: held.x - r, y: held.y + r * 2, vx: held.vx * 0.85 + 50, vy: held.vy * 0.85 + 70, r, spin: 0, on: null, loose: 0 })
   }
 }
 
@@ -92,6 +98,8 @@ function carry(drift: Drift, ball: Ball, wide: number, dt: number) {
     })
     ball.r = Math.min(Math.sqrt(ball.r ** 2 + taken / 10), LARGEST)
     ball.y = SCRAPED + ball.r
+    // The hand may be lower than the middle of the ball, which is no speed.
+    drift.vy = 0
   }
   ball.spin += (ball.x - from) / ball.r
 }
@@ -104,15 +112,16 @@ function fall(drift: Drift, ball: Ball, wide: number, dt: number) {
   ball.y += ball.vy * dt
   ball.spin += (ball.vx * dt) / ball.r
   ball.on = null
+  ball.loose = Math.max(ball.loose - dt, 0)
   if (ball.x > -ball.r * 0.3 && ball.x < wide + ball.r * 0.3) {
     if (wasOnBox || (before >= SCRAPED - 3 && ball.y - ball.r <= SCRAPED)) {
       ball.on = 'box'
       ball.y = SCRAPED + ball.r
-      ball.vx *= Math.exp(-5 * dt)
+      ball.vx = Math.abs(ball.vx) < 4 ? 0 : ball.vx * Math.exp(-3 * dt)
       ball.vy = 0
     }
   }
-  for (const under of drift.balls) {
+  for (const under of ball.loose > 0 ? [] : drift.balls) {
     if (under === ball || under === drift.held || under.on === ball || under.r <= ball.r * 0.75) continue
     const seat = under.y + under.r * 0.72 + ball.r
     const isAbove = ball.y > under.y + under.r * 0.5 && ball.y <= seat + 1 && ball.vy <= 0
@@ -123,7 +132,57 @@ function fall(drift: Drift, ball: Ball, wide: number, dt: number) {
     ball.vx = ball.vy = 0
   }
   // Crumbs melt.
-  if (ball.on && ball.r < 6) ball.r -= dt * 1.5
+  if (ball.on && ball.r < CRUMB) ball.r -= dt * 1.5
+}
+
+/** Whatever stands on a ball that was knocked away loses its hold. */
+function topple(balls: readonly Ball[], ball: Ball, vx: number) {
+  for (const above of balls) {
+    if (above.on !== ball) continue
+    above.on = null
+    above.loose = 0.6
+    above.vx = vx
+    above.vy = 80
+    topple(balls, above, vx * 1.4)
+  }
+}
+
+/** Two balls that touch push each other apart. The one in the hand gives no way. */
+function collide(drift: Drift, a: Ball, b: Ball) {
+  const { held } = drift
+  const away = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  const overlap = a.r + b.r - away
+  if (overlap <= 0 || a.on === b || b.on === a || a.r < CRUMB || b.r < CRUMB) return
+  const nx = (b.x - a.x) / away
+  const ny = (b.y - a.y) / away
+  const [high, low] = ny > 0 ? [b, a] : [a, b]
+  // Coming down on a ball that can carry it, it is about to stand there.
+  const canStand = low !== held && high.loose === 0 && low.r > high.r * 0.75 && Math.abs(high.vx) < 260
+  if (Math.abs(ny) > 0.6 && (high === held || canStand)) return
+
+  const giveA = a === held ? 0 : 1 / a.r ** 2
+  const giveB = b === held ? 0 : 1 / b.r ** 2
+  const give = giveA + giveB
+  const speedOf = (ball: Ball) => (ball === held ? drift : ball)
+  const hit = (speedOf(a).vx - speedOf(b).vx) * nx + (speedOf(a).vy - speedOf(b).vy) * ny
+  const shift = (ball: Ball, share: number, side: number) => {
+    if (ball === held) return
+    const push = side * (share / give)
+    ball.x += nx * overlap * push
+    if (ball.on === 'box') ball.spin += (nx * overlap * push) / ball.r
+    else ball.y += ny * overlap * push
+    if (hit <= 0) return
+    ball.vx = clamp(ball.vx + nx * hit * BOUNCE * push, -TOP_SPEED, TOP_SPEED)
+    if (ball.on !== 'box') ball.vy = clamp(ball.vy + ny * hit * BOUNCE * push, -TOP_SPEED, TOP_SPEED)
+    if (hit < KNOCK) return
+    if (ball.on !== 'box') {
+      ball.on = null
+      ball.loose = 0.6
+    }
+    topple(drift.balls, ball, nx * side * Math.min(hit * 0.3, 180))
+  }
+  shift(a, giveA, -1)
+  shift(b, giveB, 1)
 }
 
 export function stepDrift(drift: Drift, weather: Weather, wide: number, dt: number) {
@@ -142,6 +201,10 @@ export function stepDrift(drift: Drift, weather: Weather, wide: number, dt: numb
   for (const ball of balls) {
     if (ball === drift.held) carry(drift, ball, wide, dt)
     else fall(drift, ball, wide, dt)
+  }
+  // A few rounds, so that a push runs through a whole row of balls.
+  for (let round = 0; round < 4; round++) {
+    balls.forEach((a, i) => balls.slice(i + 1).forEach(b => collide(drift, a, b)))
   }
   drift.balls = balls.filter(ball => ball === drift.held || (ball.r > 1.5 && ball.y > -300))
 }
